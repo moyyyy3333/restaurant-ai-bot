@@ -9,12 +9,17 @@ keep the rest of the codebase (bot.py, server.py, ...) untouched.
 """
 
 import os
+import sqlite3
+from pathlib import Path
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-import libsql_experimental as libsql
-
 from config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
+
+if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN:
+    import libsql_experimental as libsql
+else:
+    libsql = None
 
 # Empty libsql URL is a new in-memory DB per connect(), so schema created in
 # ensure_schema() would vanish before get_stats(). Use a local file instead.
@@ -198,6 +203,17 @@ CREATE TABLE IF NOT EXISTS ops_meta (
     value      TEXT,
     updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS restaurant_knowledge (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id         INTEGER NOT NULL UNIQUE,
+    menu_json       TEXT,
+    menu_source     TEXT,
+    menu_source_url TEXT,
+    menu_status     TEXT DEFAULT 'unknown',
+    hours_json      TEXT,
+    updated_at      TEXT,
+    FOREIGN KEY (lead_id) REFERENCES leads(id)
+);
 
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status);
 CREATE INDEX IF NOT EXISTS idx_leads_city   ON leads(city);
@@ -207,14 +223,23 @@ CREATE INDEX IF NOT EXISTS idx_demo_token   ON demo_sites(token);
 
 @contextmanager
 def conn():
-    raw = libsql.connect(_connect_url(), auth_token=TURSO_AUTH_TOKEN or "")
+    if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN:
+        raw = libsql.connect(
+            TURSO_DATABASE_URL,
+            auth_token=TURSO_AUTH_TOKEN
+        )
+    else:
+        db_path = Path(__file__).resolve().parent / "data" / "restaurant-ai-bot.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        raw = sqlite3.connect(str(db_path))
+        raw.row_factory = sqlite3.Row
+
     c = _Conn(raw)
     try:
         yield c
         c.commit()
     finally:
         c.close()
-
 
 _schema_ready = False
 
@@ -393,6 +418,67 @@ def set_email(lead_id: int, business_id: int, email: str):
 
 
 # ------------------------------------------------------------------ demo sites
+def save_restaurant_knowledge(
+    lead_id: int,
+    menu_json: str = "[]",
+    menu_source: str = "",
+    menu_source_url: str = "",
+    menu_status: str = "unknown",
+    hours_json: str = "[]",
+):
+    with conn() as c:
+        c.execute(
+            """INSERT INTO restaurant_knowledge
+               (lead_id, menu_json, menu_source, menu_source_url,
+                menu_status, hours_json, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(lead_id) DO UPDATE SET
+                 menu_json = CASE
+                     WHEN excluded.menu_json IS NOT NULL
+                          AND excluded.menu_json != '[]'
+                     THEN excluded.menu_json
+                     ELSE restaurant_knowledge.menu_json
+                 END,
+                 menu_source = CASE
+                     WHEN excluded.menu_source != ''
+                     THEN excluded.menu_source
+                     ELSE restaurant_knowledge.menu_source
+                 END,
+                 menu_source_url = CASE
+                     WHEN excluded.menu_source_url != ''
+                     THEN excluded.menu_source_url
+                     ELSE restaurant_knowledge.menu_source_url
+                 END,
+                 menu_status = CASE
+                     WHEN excluded.menu_status != 'unknown'
+                     THEN excluded.menu_status
+                     ELSE restaurant_knowledge.menu_status
+                 END,
+                 hours_json = CASE
+                     WHEN excluded.hours_json IS NOT NULL
+                          AND excluded.hours_json != '[]'
+                     THEN excluded.hours_json
+                     ELSE restaurant_knowledge.hours_json
+                 END,
+                 updated_at = excluded.updated_at""",
+            (
+                lead_id,
+                menu_json,
+                menu_source,
+                menu_source_url,
+                menu_status,
+                hours_json,
+                now(),
+            ),
+        )
+
+
+def get_restaurant_knowledge(lead_id: int):
+    with conn() as c:
+        return c.execute(
+            "SELECT * FROM restaurant_knowledge WHERE lead_id = ?",
+            (lead_id,)
+        ).fetchone()
 def create_demo_site(lead_id: int, business_id, html: str, token: str, template_used=None):
     """Write the generated HTML to disk and record it."""
     from config import DEMO_DIR

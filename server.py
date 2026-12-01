@@ -16,6 +16,7 @@ Stdlib only — no Flask needed, so `python server.py` just works.
 """
 
 import json
+import chatbot
 import os
 import time
 from datetime import datetime, timedelta
@@ -264,6 +265,7 @@ class Handler(BaseHTTPRequestHandler):
             business_id=lead["business_id"],
             use_ai=False,
             fetch_place=fetch_place,
+            token=token,
         )
         try:
             db.save_demo_html(token, html_str)
@@ -334,7 +336,36 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
+        if u.path == "/api/chat":
+            if length > 10000:
+                return self.json_out(413, {"error": "message too large"})
 
+            try:
+                body = json.loads(raw or b"{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return self.json_out(400, {"error": "bad json"})
+
+            if not isinstance(body, dict):
+                return self.json_out(400, {"error": "invalid request"})
+
+            token = str(body.get("token") or "").strip()
+            question = body.get("message")
+
+            if not token or not isinstance(question, str):
+                return self.json_out(400, {"error": "token and message required"})
+
+            question = question.strip()
+            if not question or len(question) > 1000:
+                return self.json_out(400, {"error": "message must be 1-1000 characters"})
+
+            lead, demo = db.get_lead_and_demo(token)
+            if not lead or not demo:
+                return self.json_out(404, {"error": "demo not found"})
+
+            knowledge = db.get_restaurant_knowledge(int(lead["id"]))
+            answer = chatbot.answer_question(lead, knowledge, question)
+
+            return self.json_out(200, {"ok": True, "answer": answer})
         if u.path == "/unsubscribe":
             email = (parse_qs(raw.decode()).get("e") or [""])[0]
             if email:

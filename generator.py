@@ -755,7 +755,7 @@ footer{{border-top:1px solid var(--line);padding-block:1.7rem;margin-top:1.2rem;
 def generate_site(name, address="", phone="", category="restaurant", rating=None,
                   city="", lead_id=None, business_id=None, watermark=True, use_ai=True,
                   hours=None, place_types=None, fetch_place=False,
-                  menu_items=None, menu_source=None, fetch_menu=None):
+                  menu_items=None, menu_source=None, fetch_menu=None, token=None):
     """Returns (html_string, token).
 
     hours: list of (day, time) from Google Places, or None to look up when
@@ -764,7 +764,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     (defaults to fetch_place) is on, we try menu_enrich — fail closed to the
     labeled sample. Never invent items and present them as theirs.
     """
-    token = secrets.token_urlsafe(9)
+    token = token or secrets.token_urlsafe(9)
     cat = category if category in BUSINESS_CATEGORIES else "restaurant"
     meta = BUSINESS_CATEGORIES[cat]
     theme = dict(theme_for(cat))
@@ -819,6 +819,18 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     if sourced and sourced.get("items"):
         items = sourced["items"]
         menu_source = sourced
+
+        if lead_id is not None:
+            import db
+
+            db.save_restaurant_knowledge(
+                lead_id=lead_id,
+                menu_json=json.dumps(sourced["items"]),
+                menu_source=sourced.get("source", ""),
+                menu_source_url=sourced.get("source_url", ""),
+                menu_status="verified",
+                hours_json=json.dumps(hours or []),
+            )
     if ai and ai["accent"]:
         theme["accent"] = ai["accent"]
     mood_name = ai["mood"] if ai and ai["mood"] else "classic"
@@ -1017,6 +1029,164 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
   </footer>
 </div>
 {f'<a class="callbar" href="tel:{tel}">Call {phone_s}</a>' if tel else ''}
+<div id="restaurant-chat">
+  <button id="chat-toggle" type="button">💬 Ask us</button>
+
+  <div id="chat-panel" hidden>
+    <div class="chat-heading">
+      Restaurant Assistant
+      <button id="chat-close" type="button">×</button>
+    </div>
+
+    <div id="chat-messages">
+      <p>Hi! Ask me about the restaurant.</p>
+    </div>
+
+    <form id="chat-form">
+      <input id="chat-input" type="text" maxlength="1000"
+             placeholder="Ask a question..." required>
+      <button type="submit">Send</button>
+    </form>
+  </div>
+</div>
+
+<style>
+#chat-toggle {{
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9999;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: 30px;
+  background: #222;
+  color: white;
+  cursor: pointer;
+}}
+
+#chat-panel {{
+  position: fixed;
+  bottom: 160px;
+  right: 20px;
+  z-index: 9999;
+  width: min(340px, calc(100vw - 40px));
+  height: 400px;
+  background: white;
+  color: #222;
+  border: 1px solid #ddd;
+  border-radius: 14px;
+  box-shadow: 0 4px 20px #0002;
+  overflow: hidden;
+}}
+
+#chat-panel[hidden] {{ display: none; }}
+
+.chat-heading {{
+  padding: 14px;
+  background: #222;
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}}
+
+#chat-close {{
+  background: none;
+  border: 0;
+  color: white;
+  font-size: 22px;
+  cursor: pointer;
+}}
+
+#chat-messages {{
+  height: 285px;
+  overflow-y: auto;
+  padding: 12px;
+  font-size: 14px;
+}}
+
+#chat-form {{ display: flex; padding: 8px; gap: 6px; }}
+
+#chat-input {{ min-width: 0; flex: 1; padding: 10px; }}
+
+#chat-form button {{ padding: 8px 12px; cursor: pointer; }}
+</style>
+
+<script>
+(() => {{
+  const token = {json.dumps(token)};
+
+  const panel = document.getElementById("chat-panel");
+  const messages = document.getElementById("chat-messages");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("chat-input");
+
+  document.getElementById("chat-toggle").onclick = () => {{
+    panel.hidden = !panel.hidden;
+  }};
+
+  document.getElementById("chat-close").onclick = () => {{
+    panel.hidden = true;
+  }};
+
+  function addMessage(text, sender) {{
+    const p = document.createElement("p");
+    p.textContent =
+      (sender === "user" ? "You: " : "Assistant: ") + text;
+    messages.appendChild(p);
+    messages.scrollTop = messages.scrollHeight;
+  }}
+
+  form.addEventListener("submit", async (event) => {{
+    event.preventDefault();
+
+    const question = input.value.trim();
+    if (!question) return;
+
+    addMessage(question, "user");
+    input.value = "";
+    input.disabled = true;
+
+    try {{
+      const response = await fetch("/api/chat", {{
+        method: "POST",
+        headers: {{
+          "Content-Type": "application/json"
+        }},
+        body: JSON.stringify({{
+          token: token,
+          message: question
+        }})
+      }});
+
+      const data = await response.json();
+
+      if (!response.ok) {{
+       addMessage(
+    "Server error (" + response.status + "): " + (data.error || JSON.stringify(data)),
+    "assistant"
+  );
+}} else if (!data.answer) {{
+  addMessage(
+    "Answer missing: " + JSON.stringify(data),
+    "assistant"
+  );
+}} else {{
+  addMessage(data.answer, "assistant");
+}}
+    }} catch (error) {{
+      addMessage(
+        "Connection problem. Please try again.",
+        "assistant"
+      );
+
+    }} finally {{
+      input.disabled = false;
+      input.focus();
+    }}
+  }});
+}})();
+</script>
 </body></html>""", token
 
 
@@ -1043,5 +1213,5 @@ if __name__ == "__main__":
     for args in samples:
         h, t = generate_site(*args, 1, 1, use_ai=False)
         p = out / f"sample-{args[3]}-{t}.html"
-        p.write_text(h)
+        p.write_text(h, encoding="utf-8")
         print(f"wrote {p}")
