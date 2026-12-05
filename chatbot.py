@@ -1,5 +1,4 @@
 import json
-
 import writer
 
 
@@ -31,10 +30,13 @@ def answer_question(lead, knowledge, question):
     menu = []
     if menu_status == "verified":
         menu = _read_json(_field(knowledge, "menu_json"), [])
-        # Answer vegetarian questions directly from verified menu data.
+
     question_lower = question.lower()
-    # Answer opening-hours questions from saved restaurant data.
-    if any(word in question_lower for word in ["hours", "open", "close", "closing", "opening"]):
+
+    # Answer opening-hours questions.
+    if any(word in question_lower for word in
+           ["hours", "open", "close", "closing", "opening"]):
+
         if hours:
             return f"Our available opening hours are: {json.dumps(hours, ensure_ascii=False)}"
 
@@ -49,7 +51,9 @@ def answer_question(lead, knowledge, question):
             "Please contact the restaurant directly to confirm."
         )
 
+    # Answer vegetarian questions.
     if "vegetarian" in question_lower or "veggie" in question_lower:
+
         if menu_status != "verified":
             return "I can't confirm vegetarian options at this time."
 
@@ -61,11 +65,27 @@ def answer_question(lead, knowledge, question):
             and item.get("name")
         ]
 
-        if vegetarian_items:
-            items = ", ".join(vegetarian_items)
-            return f"Yes! Our menu includes these vegetarian options: {items}."
+        if not vegetarian_items:
+            return "I couldn't confirm any vegetarian options from our verified menu."
 
-        return "I couldn't confirm any vegetarian options from our verified menu."
+        recommendation_words = [
+            "recommend", "suggest", "which should",
+            "what should", "best option", "what do you like"
+        ]
+
+        is_recommendation = any(
+            word in question_lower for word in recommendation_words
+        )
+
+        items = ", ".join(vegetarian_items)
+
+        if is_recommendation:
+            return (
+                f"Based on our menu, I'd recommend trying {items}. "
+                "These are our confirmed vegetarian options!"
+            )
+
+        return f"Yes! Our menu includes these vegetarian options: {items}."
 
     restaurant_data = {
         "name": name,
