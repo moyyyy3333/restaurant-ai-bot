@@ -19,7 +19,8 @@ from datetime import datetime
 from config import BUSINESS_CATEGORIES, theme_for
 from profiles import (FOOD_CATEGORIES, PROFILES, TRADE_CATEGORIES, infer_cuisine,
                       looks_generic, profile_for)
-from polish import STYLE_TAG, callband_html, claim_html, emblem_html
+from polish import (STYLE_TAG, callband_html, claim_html, emblem_html,
+                    gallery_html, hero_photo_html)
 from polish import monogram as _monogram
 from writer import write_copy
 
@@ -907,7 +908,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
         ghost += f'<a class="btn on-dark ghost" href="{href_c}">{_esc(cta_c)}</a>'
     nav_call = (f'<a class="btn" href="tel:{tel}">Call</a>' if tel
                 else '<a class="btn" href="#claim">Get yours</a>')
-    # Honest omission: no fake photo frames or "sample image" chrome.
+    # Photos are stock, labelled as sample on the page (polish.gallery_html).
     aside = (
         f'<aside class="hero-aside">'
         f'{emblem_html(name, _esc(label), city_s, cat)}'
@@ -940,7 +941,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
   </ul>
 </div></nav>
 
-<header class="hero"><div class="wrap hero-grid">
+<header class="hero">{hero_photo_html(name, category)}<div class="wrap hero-grid">
   <div>
     <p class="eyebrow">{place}</p>
     <h1>{name_s}</h1>
@@ -960,6 +961,8 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
   {menu_html}
   {menu_note}
 </div></section>
+
+{gallery_html(name, category)}
 
 {callband_html(tel, phone_s)}
 

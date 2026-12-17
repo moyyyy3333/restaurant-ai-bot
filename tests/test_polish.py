@@ -36,6 +36,21 @@ class RestyleTest(unittest.TestCase):
         self.assertEqual(_menu(new), _menu(self.old))
         self.assertIn("Gumbo", new)
 
+    def test_sample_photos_added_once_and_labelled(self):
+        new = restyle(restyle(self.old))
+        self.assertEqual(new.count('class="hero-photo"'), 1)
+        self.assertEqual(new.count('<section class="gallery"'), 1)
+        self.assertIn("Sample photos", new)
+        hero = re.search(r'<div class="hero-photo".*?</div>', new, flags=re.S).group(0)
+        self.assertIn('fetchpriority="high"', hero)
+        self.assertNotIn("lazy", hero)
+        self.assertEqual(new.count('loading="lazy"'), 3)
+
+    def test_no_photo_set_means_no_photos(self):
+        page, _ = generate_site("Smile Dental", "", "", "dentist", None, "miami", use_ai=False)
+        self.assertNotIn("hero-photo\"", page)
+        self.assertNotIn('<section class="gallery"', page)
+
     def test_idempotent(self):
         once = restyle(self.old)
         self.assertEqual(restyle(once), once)

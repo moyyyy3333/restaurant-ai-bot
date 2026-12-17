@@ -251,3 +251,14 @@ Phone is the reachable channel: 300+ leads now have numbers.
   demos first, with Text (opens the operator's own Messages app with the pitch
   and demo link filled in), Call, Demo, Done. Text/Done set status `proposed`
   and `emailed=1` so the daily job never pitches the same lead again.
+
+## 2026-12-17 — claude (demos look finished: sample photos)
+
+- Founder: "they should get a preview of finished site so they know what
+  theirs will look like." This reverses the earlier "no sample image" choice.
+- `polish.py` adds a hero photo and a three-photo strip, free-licence stock
+  matched to the kind of business, labelled on the page as sample photos.
+  Kinds with no fitting set (clinics, offices, shops, tattoo) get none.
+- Real photos are not available: Places returned no `photos` and no `reviews`
+  for this API key, even for a business with 4,034 reviews.
+- Saved pages get it through `scripts/restyle_demos.py --write`.
