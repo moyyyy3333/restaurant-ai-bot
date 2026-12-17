@@ -126,7 +126,9 @@ p{text-wrap:pretty}
     var(--hero)}
 .hero .actions .btn{min-height:52px;padding-inline:1.5em}
 .hero .actions .btn:first-child{box-shadow:0 10px 30px -10px color-mix(in srgb,var(--accent) 70%,transparent)}
-.btn{transition:filter .15s ease,translate .15s ease}
+.btn{transition:filter .15s ease,translate .15s ease,scale .15s ease}
+nav a{display:inline-flex;align-items:center;min-height:44px}
+.wrap{width:min(1200px,calc(100% - clamp(32px,6vw,64px)))}
 .btn:hover{translate:0 -1px}
 .kicker{display:flex;align-items:center;gap:.6rem}
 .kicker::before{content:"";width:1.6rem;height:2px;background:var(--accent);flex:none}
@@ -170,9 +172,17 @@ p{text-wrap:pretty}
 .claim-list span{grid-column:2;opacity:.75;font-size:var(--step--1)}
 footer{align-items:center}
 @media (prefers-reduced-motion:no-preference){
-  @keyframes hero-in{from{opacity:0;translate:0 14px}}
-  .hero .wrap > *{animation:hero-in .7s cubic-bezier(.2,.7,.2,1) backwards}
-  .hero .wrap > * + *{animation-delay:.12s}
+  @keyframes hero-in{from{opacity:0;translate:0 16px}}
+  .hero .wrap > div:first-child > *,.hero .wrap > :not(div:first-child){animation:hero-in .6s ease-out backwards}
+  .hero .wrap > div:first-child > :nth-child(2){animation-delay:60ms}
+  .hero .wrap > div:first-child > :nth-child(3){animation-delay:120ms}
+  .hero .wrap > div:first-child > :nth-child(4){animation-delay:180ms}
+  .hero .wrap > div:first-child > :nth-child(5){animation-delay:240ms}
+  .hero .wrap > div:first-child > :nth-child(n+6){animation-delay:300ms}
+  .hero .wrap > :not(div:first-child){animation-delay:360ms}
+  .btn:hover{scale:1.02}
+  .panel,.emblem,.claim-list{transition:scale .25s ease-out}
+  .panel:hover,.claim-list:hover{scale:1.01}
   @supports ((animation-timeline: view()) and (animation-range: entry)){
     @keyframes rise{from{opacity:0;translate:0 24px}}
     main section .wrap > *{animation:rise auto linear backwards;animation-timeline:view();
@@ -181,6 +191,40 @@ footer{align-items:center}
 }
 @media print{.callband{display:none!important}}
 """
+
+# Component conventions per kind of business, borrowed from well-known design
+# systems (rounded warm cards / crisp layered depth / bold pills). Only shape,
+# depth and weight change — every colour and font stays the business's own.
+_WARM = [c for c, k in _ICON_FOR.items() if k in ("food", "cup", "chair")]
+_CRISP = [c for c, k in _ICON_FOR.items() if k in ("care", "office")]
+_BOLD = [c for c, k in _ICON_FOR.items() if k == "trade"]
+
+
+def _sel(cats):
+    return "body:is(" + ",".join(f'[data-category="{c}"]' for c in cats) + ")"
+
+
+_SYSTEMS_CSS = """
+/* warm: soft 20px cards, three-layer natural shadow */
+WARM{--rc:20px;--rb:10px;
+  --lift:0 0 0 1px color-mix(in srgb,var(--ink) 3%,transparent),0 2px 6px color-mix(in srgb,var(--ink) 5%,transparent),0 4px 8px color-mix(in srgb,var(--ink) 10%,transparent)}
+WARM .menu .item:hover{box-shadow:var(--lift);background:var(--paper)}
+/* crisp: tight radii, deep tinted shadow that stays under the card, light headings */
+CRISP{--rc:8px;--rb:6px;
+  --lift:0 30px 45px -30px color-mix(in srgb,var(--accent) 35%,transparent),0 18px 36px -18px color-mix(in srgb,var(--ink) 14%,transparent)}
+CRISP :is(h1,h2){font-weight:300;letter-spacing:-.025em}
+/* bold: pill buttons, 12px cards, plain structural shadow, heavy tight type */
+BOLD{--rc:12px;--rb:999px;
+  --lift:0 4px 16px color-mix(in srgb,var(--ink) 14%,transparent)}
+BOLD :is(h1,h2){font-weight:700;letter-spacing:-.03em}
+BOLD .btn{font-weight:700}
+.panel,.emblem,.claim-list,.map{border-radius:var(--rc)}
+.btn{border-radius:var(--rb)}
+.panel,.map{box-shadow:var(--lift,0 18px 40px -28px color-mix(in srgb,var(--ink) 40%,transparent))}
+.callband .btn{box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 22%,transparent)}
+"""
+POLISH_CSS += (_SYSTEMS_CSS.replace("WARM", _sel(_WARM)).replace("CRISP", _sel(_CRISP))
+               .replace("BOLD", _sel(_BOLD)))
 
 STYLE_TAG = f'<style id="polish">{POLISH_CSS}</style>'
 
@@ -209,7 +253,7 @@ def restyle(page: str) -> str:
     m = re.search(r'<span class="brand">(.*?)</span>', out, flags=re.S)
     name_s = m.group(1).strip() if m else ""
     name = html.unescape(name_s)
-    m = re.search(r'data-category="([a-z_]+)"', out)
+    m = re.search(r'<body[^>]*\sdata-category="([a-z_]+)"', out)
     category = m.group(1) if m else "restaurant"
     m = re.search(r'<p class="eyebrow">(.*?)</p>', out, flags=re.S)
     label_s, _, city_s = (m.group(1) if m else "").partition(" · ")

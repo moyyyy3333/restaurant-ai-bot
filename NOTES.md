@@ -220,3 +220,16 @@ Phone is the reachable channel: 300+ leads now have numbers.
   is idempotent, and compare-and-swaps each row.
 - Backup of all 636 `demo_sites` rows before the restyle is on Matthew's Mac
   (`~/Projects/restaurant-ai-bot-demo-backup-2026-12-17/demo_sites.json`).
+
+## 2026-12-17 — claude (design v3: per-trade systems + motion spec)
+
+- `polish.py` now sets shape/depth/weight per kind of business by
+  `body[data-category]`: warm (food, cafe, beauty: 20px cards, three-layer
+  shadow), crisp (care, office: tight radii, tinted under-shadow, light
+  headings), bold (trades: pill buttons, heavy tight headings). Colours and
+  fonts stay each business's own.
+- Motion: 600ms ease-out hero entrance with 60ms stagger, scroll reveal, 1.02
+  hover scale, all inside `prefers-reduced-motion: no-preference`.
+- Fixed: `restyle()` read the category from the CSS it had just injected
+  (first `data-category=` match), so every emblem got the food icon. It now
+  reads the `<body>` tag. Re-run `restyle_demos.py --write` after any change.
