@@ -57,20 +57,18 @@ link points to localhost.
 
 Pushes to `main` trigger `.github/workflows/deploy.yml`, which deploys Render
 and verifies `/health`. The daily workflow calls `/pipeline/run` with
-`X-Pipeline-Token`. A linked Vercel project also deploys `main` to
-`https://restaurant-ai-bot-two.vercel.app/`.
+`X-Pipeline-Token`. Render is the buyer-facing host. The Vercel twin
+(`restaurant-ai-bot-two.vercel.app`) has returned 402 DEPLOYMENT_DISABLED since
+the Vercel account was paused in Dec 2026; do not send links to it.
 
-After deploy, click these on **both** hosts (Vercel is the buyer-facing
-landing; Render is the long-running service):
+After deploy, click these:
 
-- `https://restaurant-ai-bot-two.vercel.app/` — primary CTA **Claim for $99**
-- `https://restaurant-ai-bot-two.vercel.app/api/claim/checkout` — should 302 to Stripe or the stub
-- `https://restaurant-ai-bot-two.vercel.app/claim/start` — same
-- `https://restaurant-ai-bot-two.vercel.app/claim/success` — confirmation + dealermatt72@me.com
-- `https://restaurant-ai-bot-n844.onrender.com/` — same landing + buy path
+- `https://restaurant-ai-bot-n844.onrender.com/` — landing, primary CTA **Claim for $99**
+- `https://restaurant-ai-bot-n844.onrender.com/api/claim/checkout` — should 302 to Stripe or the stub
+- `https://restaurant-ai-bot-n844.onrender.com/claim/start` — same
+- `https://restaurant-ai-bot-n844.onrender.com/claim/success` — confirmation + dealermatt72@me.com
 - `https://restaurant-ai-bot-n844.onrender.com/demo/<token>` — personalized demo + claim bar
 - Stripe webhook endpoint: `https://restaurant-ai-bot-n844.onrender.com/webhook/stripe`
-  (also add the Vercel host if Checkout success stays on Vercel)
 
 ## Pre-deploy check
 

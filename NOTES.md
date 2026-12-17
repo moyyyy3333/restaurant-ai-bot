@@ -179,3 +179,17 @@ Phone is the reachable channel: 300+ leads now have numbers.
   not changed.
 - Do not add `vercel.json` — `tests/test_deployment_config.py` still requires
   Render as the only committed runtime. Vercel deploys from dashboard/Git.
+
+## 2026-12-16 — claude (Vercel twin down; Render is the public host)
+
+- `restaurant-ai-bot-two.vercel.app` returns **402 DEPLOYMENT_DISABLED**: the whole
+  Vercel account (letsgomo52-2665, 15 projects) is paused on a Hobby usage limit.
+- Render serves everything: landing, `/demo/<token>`, `/claim/start` → live Stripe
+  Checkout, `/claim/success`. `vars.PUBLIC_BASE_URL` is already Render, so new demo
+  links and Stripe success/cancel URLs never pointed at Vercel. No `vercel.app`
+  string is stored in `demo_sites`, `leads`, `claims` or `ops_meta`.
+- Swapped every committed buyer-facing URL (README, demos-index, seed, menu-source
+  report) to Render. Export script still parses old Vercel rows.
+- Pipeline is idle, not broken: every daily run is `scanned_new 0, sites 0,
+  emails_found 0, proposals 0` while spending ~12 LocationIQ calls. Newest lead
+  2026-09-13, last email 2026-10-26, 25/617 leads have an email. Needs Matthew's call.

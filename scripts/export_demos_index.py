@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-PROD_HOST = "https://restaurant-ai-bot-two.vercel.app"
+PROD_HOST = "https://restaurant-ai-bot-n844.onrender.com"  # Vercel twin paused 2026-12 (402)
 # Confirmed in server.py, pipeline.py, bot.py, ops.py: /demo/<token>
 DEMO_PATH = "/demo/"
 CSV_COLS = ["name", "demo_url", "city", "category", "website_status", "token", "lead_id"]
@@ -125,7 +125,7 @@ def rows_from_pipeline_logs(log_dir: Path) -> list[dict]:
 
 _MD_ROW = re.compile(
     r"^\| (?!name )(?P<name>[^|]+?) \| (?P<city>[^|]*) \| (?P<category>[^|]*) \| "
-    r"https://restaurant-ai-bot-two\.vercel\.app/demo/(?P<token>[^| \t]+) \|"
+    r"https://restaurant-ai-bot-(?:two\.vercel\.app|n844\.onrender\.com)/demo/(?P<token>[^| \t]+) \|"
 )
 
 
