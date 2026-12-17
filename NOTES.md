@@ -193,3 +193,18 @@ Phone is the reachable channel: 300+ leads now have numbers.
 - Pipeline is idle, not broken: every daily run is `scanned_new 0, sites 0,
   emails_found 0, proposals 0` while spending ~12 LocationIQ calls. Newest lead
   2026-09-13, last email 2026-10-26, 25/617 leads have an email. Needs Matthew's call.
+
+## 2026-12-16 — claude (demo site design pass)
+
+- Live demos showed **$299** in the "Make it real" section while the claim bar and
+  Stripe charged **$99**: Render has `PRICE_USD=299`, and `generator.py` printed
+  `PRICE_USD`. It now prints `BUILD_PRICE_USD`, the amount `claim.py` bills.
+- Hero: the 88px monogram circle became an emblem card (initials, trade, city);
+  soft accent glow on every hero; blueprint grid on trade heroes.
+- Initials skip apostrophes ("Tommy's Kitchen" was TS, now TK). The line under
+  the tagline is dropped when it repeats the tagline (plumbers showed it twice).
+- "Your address here" is gone: no address → "Serving <City> and nearby".
+- Fixed px font sizes → rem; sections fade up on scroll (CSS only, feature-gated,
+  off for reduced motion).
+- Existing demos are cached HTML in `demo_sites.html`, so they keep the old look
+  (and the $299 line) until rebuilt. Not rebuilt — shared DB, needs Matthew's OK.
