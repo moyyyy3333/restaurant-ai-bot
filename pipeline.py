@@ -126,7 +126,13 @@ def run_daily(
                     meta = CITIES.get(lead["city"], {})
                     locality = ", ".join(
                         x for x in (meta.get("name"), meta.get("state")) if x)
-                status, _real_site = check_website(lead["name"], locality)
+                status, _real_site = check_website(
+                    lead["name"], locality, lead["phone"] or "", lead["city"] or "")
+                if status == "closed":
+                    # Permanently closed per Google: nobody to pitch.
+                    db.update_lead(lead["id"], status="dead",
+                                   website_verified_at=datetime.now().isoformat())
+                    continue
                 db.update_lead(
                     lead["id"], website_status=status,
                     website_verified_at=datetime.now().isoformat())

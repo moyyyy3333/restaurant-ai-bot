@@ -262,3 +262,27 @@ Phone is the reachable channel: 300+ leads now have numbers.
 - Real photos are not available: Places returned no `photos` and no `reviews`
   for this API key, even for a business with 4,034 reviews.
 - Saved pages get it through `scripts/restyle_demos.py --write`.
+
+## 2026-12-17 — claude (lead list was wrong: deep website check)
+
+- Founder asked to double-check that leads really have no website. They did
+  not: of the first 99 leads Google answered for, 33 have a live site
+  (Torchy's Tacos, Hopdoddy, Salata...) and 24 are permanently closed. A free
+  check of each lead's likely web address found 79 more with their own site
+  (Uchiko, Nusr-Et, Magnolia Cafe...). Old labels came from one Google result
+  matched by name alone.
+- `scanner.deep_check()` replaces that: top five Google listings matched by
+  phone first, then name within the same state; permanently-closed detection;
+  then the business's own likely domain, accepted only if the page shows their
+  phone or their name + city. `check_website()` now routes through it, so the
+  daily send stage uses it too. `closed` leads go dead.
+- `scripts/deep_verify.py --out/--resume/--apply` is the bulk tool. Results
+  with the before-state: ~/Projects/restaurant-ai-bot-verify-2026-12-17/.
+- **Google caps Text Search at 100 a day for this project** (a quota set in
+  Google Cloud, separate from GOOGLE_PLACES_DAILY_BUDGET). The bulk run used
+  today's 100. ~400 leads are `unchecked`; `--apply` holds them as `unknown`
+  so nothing pitches them. Finish with `--resume` on later days, or raise the
+  quota.
+- The board call list now shows only `none` / `social_only` leads.
+- Not covered: Yelp (403 to automated clients, API needs a paid key) and web
+  search engines (DuckDuckGo, Bing, Brave, Yahoo all block or return junk).

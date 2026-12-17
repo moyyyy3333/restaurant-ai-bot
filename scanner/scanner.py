@@ -12,7 +12,9 @@ website are skipped, not pitched.
 import argparse
 import json
 import os
+import re
 import sys
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -327,20 +329,183 @@ def verify_website(name: str, address: str) -> str:
     return url if status == "has_site" else ""
 
 
-def check_website(name: str, address: str) -> tuple:
-    """Authoritative tri-state check for one business.
 
-    Returns (status, url) where status is has_site | social_only | none |
-    unknown. Only `none` and `social_only` are safe to pitch; `unknown` means
-    the check could not answer and the lead must not be contacted yet.
+# --- deep website check ------------------------------------------------------
+# One Google answer matched by name alone mislabelled a third of the first 99
+# leads (chains with sites, closed shops) as "no website". This asks harder.
+_DEEP_FIELDS = ("places.displayName,places.formattedAddress,places.websiteUri,"
+                "places.nationalPhoneNumber,places.businessStatus")
+_BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+PARKED_WORDS = ("domain is for sale", "buy this domain", "this domain may be for sale",
+                "domain parking", "parked free", "is parked", "hugedomains", "sedo.com")
+_DOMAIN_STOP = {"llc", "inc", "co", "the", "and", "ltd", "corp"}
+
+
+def _digits(s) -> str:
+    d = re.sub(r"\D", "", s or "")
+    return d[-10:] if len(d) >= 10 else ""
+
+
+def _places_top5(name: str, where: str) -> list:
+    """Top five Google listings for a business. Raises on HTTP/quota errors."""
+    if not GOOGLE_PLACES_API_KEY or not db.consume_daily_budget(
+            "google_places", GOOGLE_PLACES_DAILY_BUDGET):
+        raise RuntimeError("google budget exhausted or no key")
+    body = json.dumps({"textQuery": f"{name}, {where}", "maxResultCount": 5}).encode()
+    req = urllib.request.Request(GOOGLE_SEARCH_URL, data=body, headers={
+        "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_PLACES_API_KEY,
+        "X-Goog-FieldMask": _DEEP_FIELDS})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r).get("places") or []
+
+
+def pick_place(lead: dict, places: list):
+    """(place, how) for the listing that is this business, else (None, '')."""
+    phone = _digits(lead["phone"])
+    if phone:
+        for p in places:
+            if _digits(p.get("nationalPhoneNumber")) == phone:
+                return p, "phone"
+    state = (CITIES.get(lead["city"]) or {}).get("state", "")
+    for p in places:
+        shown = (p.get("displayName") or {}).get("text", "")
+        addr = p.get("formattedAddress", "")
+        if name_matches(lead["name"], shown) and (not state or f", {state} " in addr + " "):
+            return p, "name"
+    return None, ""
+
+
+def domain_guesses(name: str, city: str) -> list:
+    flat = (name or "").lower().replace("'", "").replace("\u2019", "").replace("&", " and ")
+    words = [w for w in re.findall(r"[a-z0-9]+", flat) if w not in _DOMAIN_STOP]
+    base = "".join(words)
+    if len(base) < 5:
+        return []
+    out = [f"{base}.com", f"{base}.net"]
+    city = re.sub(r"[^a-z]", "", (city or "").lower())
+    if city and city not in base:
+        out.insert(1, f"{base}{city}.com")
+    return out
+
+
+def _fetch_page(url: str):
+    """(final_url, html) or (None, reason)."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en-US"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return r.geturl(), r.read(400_000).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return None, f"http {e.code}"
+    except Exception as e:  # DNS, TLS, timeout
+        return None, type(e).__name__
+
+
+def page_is_theirs(lead: dict, html: str) -> str:
+    """'phone' | 'name+city' | ''"""
+    phone = _digits(lead["phone"])
+    if phone:
+        for m in re.finditer(r"\(?\d{3}\)?[\s.\-]{0,2}\d{3}[\s.\-]{0,2}\d{4}", html):
+            if _digits(m.group(0)) == phone:
+                return "phone"
+    title = re.search(r"<title[^>]*>(.*?)</title>", html, flags=re.S | re.I)
+    city = (CITIES.get(lead["city"]) or {}).get("name", "")
+    if title and city and city.lower() in html.lower() and name_matches(lead["name"], title.group(1), 1.0):
+        return "name+city"
+    return ""
+
+
+def check_domains(lead: dict) -> dict:
+    """{'verdict': 'has_site'|'unknown'|'', 'url':..., 'why':...}"""
+    blocked = ""
+    for host in domain_guesses(lead["name"], lead["city"]):
+        try:
+            socket.getaddrinfo(host, 443)
+        except OSError:
+            continue
+        final, html = _fetch_page(f"https://{host}")
+        if final is None:
+            final, html = _fetch_page(f"http://{host}")
+        if final is None:
+            # Resolves but will not talk to us. A name this specific that is
+            # registered and serving something is a reason not to pitch.
+            if html.startswith("http 4") or html.startswith("http 5"):
+                blocked = blocked or host
+            continue
+        low = html.lower()
+        if any(h in final.lower() for h in PARKED_HOSTS) or any(w in low for w in PARKED_WORDS):
+            continue
+        how = page_is_theirs(lead, html)
+        if how:
+            return {"verdict": "has_site", "url": final, "why": f"own domain, {how} on page"}
+    if blocked:
+        return {"verdict": "unknown", "url": f"https://{blocked}", "why": "domain exists but refused the check"}
+    return {"verdict": "", "url": "", "why": ""}
+
+
+def deep_check(lead: dict) -> dict:
+    """Does this business already have a website, or is it gone?
+
+    lead: {id, name, phone, address, city, status, website_status}
+    Returns the lead's id/name plus verdict, url, why. Verdicts:
+      has_site | social_only | closed | none | unknown | unchecked
+    `none` needs a matched Google listing with no site AND no own domain.
+    `unchecked` means Google could not be asked (quota): nothing was learned.
     """
-    if not GOOGLE_PLACES_API_KEY:
-        return ("unknown", "")
-    info = google_enrich(name, address)
-    if not info:
-        return ("unknown", "")
-    url = info.get("website", "")
-    return (info.get("website_status") or classify_website(url, source_answered=True), url)
+    out = {"id": lead["id"], "name": lead["name"], "city": lead["city"],
+           "was": [lead["status"], lead["website_status"]]}
+    where = lead["address"] or ", ".join(
+        x for x in ((CITIES.get(lead["city"]) or {}).get("name"),
+                    (CITIES.get(lead["city"]) or {}).get("state")) if x)
+    try:
+        place, how = pick_place(lead, _places_top5(lead["name"], where))
+    except Exception as e:
+        d = check_domains(lead)
+        if d["verdict"] == "has_site":
+            out.update(verdict="has_site", url=d["url"], why=d["why"])
+        else:
+            out.update(verdict="unchecked", url="", why=f"google not asked ({type(e).__name__})")
+        return out
+
+    g_verdict, g_url, g_why = "", "", "google: no listing matched"
+    if place:
+        shown = (place.get("displayName") or {}).get("text", "")
+        g_url = place.get("websiteUri", "") or ""
+        if place.get("businessStatus") == "CLOSED_PERMANENTLY":
+            out.update(verdict="closed", url="", why=f"google ({how} match '{shown}'): permanently closed")
+            return out
+        g_verdict = classify_website(g_url, source_answered=True)
+        g_why = f"google ({how} match '{shown}')"
+        if g_verdict == "has_site":
+            live = url_liveness(g_url)
+            if live == "dead":
+                g_verdict, g_why = "none", g_why + ": listed site is dead"
+            elif live == "unknown":
+                g_verdict, g_why = "unknown", g_why + ": listed site refused the check"
+        if g_verdict == "has_site":
+            out.update(verdict="has_site", url=g_url, why=g_why)
+            return out
+
+    d = check_domains(lead)
+    if d["verdict"] == "has_site":
+        out.update(verdict="has_site", url=d["url"], why=d["why"])
+    elif g_verdict == "unknown" or d["verdict"] == "unknown" or not place:
+        out.update(verdict="unknown", url=d["url"] or g_url, why=d["why"] or g_why)
+    else:
+        out.update(verdict=g_verdict, url=g_url, why=g_why + ", no own domain found")
+    return out
+
+
+def check_website(name: str, address: str, phone: str = "", city: str = "") -> tuple:
+    """Authoritative check for one business, used before any pitch.
+
+    Returns (status, url): has_site | social_only | none | unknown | closed.
+    Only `none` and `social_only` are safe to pitch. `unknown` means the check
+    could not answer; `closed` means Google lists it as permanently closed.
+    """
+    r = deep_check({"id": 0, "name": name, "phone": phone, "address": address,
+                    "city": city, "status": "", "website_status": ""})
+    return ("unknown" if r["verdict"] == "unchecked" else r["verdict"], r["url"])
 
 
 def scan_area(area_name: str, city: str = "houston", category: str = "restaurant",

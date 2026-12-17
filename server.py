@@ -84,6 +84,9 @@ def board_payload() -> dict:
             "SELECT l.id, l.name, l.city, l.phone, l.demo_token, d.views FROM leads l "
             "JOIN demo_sites d ON d.token = l.demo_token "
             "WHERE l.emailed = 0 AND l.status = 'site_generated' AND l.phone != '' "
+            # Only leads the website check has cleared: never call a business
+            # to say it has no website when we could not confirm that.
+            "AND l.website_status IN ('none','social_only') "
             "AND (l.email IS NULL OR l.email = '') "
             "ORDER BY d.views DESC, l.id DESC LIMIT 60").fetchall()]
         log = [dict(r) for r in c.execute(
