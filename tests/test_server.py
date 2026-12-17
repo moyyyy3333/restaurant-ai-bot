@@ -294,6 +294,35 @@ class HandlerTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_call_list_holds_uncontacted_phone_leads_only(self):
+        db.ensure_schema()
+        def lead(name, **kw):
+            bid = db.upsert_business(google_place_id=name, name=name, city="houston")
+            lid = db.create_lead(bid, name=name, city="houston", category="cafe", **kw)
+            db.create_demo_site(lid, bid, "<html></html>", "tok" + name)
+            db.update_lead(lid, status="site_generated", demo_token="tok" + name)
+            return lid
+        want = lead("Phone", phone="(713) 555-0100")
+        lead("NoPhone")
+        dead = lead("Dead", phone="713-555-0101")
+        db.update_lead(dead, status="dead")
+
+        self.assertEqual([c["id"] for c in server.board_payload()["calls"]], [want])
+        self.assertEqual([l["id"] for l in db.leads_needing_email()], [want])
+
+        httpd = self._serve()
+        try:
+            with patch.object(server, "BOARD_KEY", "k"):
+                conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+                conn.request("POST", "/api/lead?k=k", json.dumps(
+                    {"id": want, "status": "proposed", "notes": "texted"}),
+                    {"content-type": "application/json"})
+                self.assertEqual(conn.getresponse().status, 200)
+        finally:
+            httpd.shutdown()
+        self.assertEqual(server.board_payload()["calls"], [])
+        self.assertEqual(db.leads_needing_email(), [])
+
     def test_empty_turso_url_uses_local_file(self):
         local = Path(tempfile.mkdtemp()) / "ephemeral.db"
         with patch.object(db, "TURSO_DATABASE_URL", ""), \

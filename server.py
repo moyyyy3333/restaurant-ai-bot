@@ -79,9 +79,13 @@ def board_payload() -> dict:
     stats = db.get_stats()
     with db.conn() as c:
         leads = [dict(r) for r in c.execute("SELECT * FROM leads ORDER BY id DESC LIMIT 200").fetchall()]
-        research = [dict(r) for r in c.execute(
-            "SELECT id, name, city, phone FROM leads WHERE (email IS NULL OR email = '') "
-            "AND status NOT IN ('dead','sold') ORDER BY id DESC LIMIT 50").fetchall()]
+        # Phone-only leads nobody has contacted, hottest (most demo views) first.
+        calls = [dict(r) for r in c.execute(
+            "SELECT l.id, l.name, l.city, l.phone, l.demo_token, d.views FROM leads l "
+            "JOIN demo_sites d ON d.token = l.demo_token "
+            "WHERE l.emailed = 0 AND l.status = 'site_generated' AND l.phone != '' "
+            "AND (l.email IS NULL OR l.email = '') "
+            "ORDER BY d.views DESC, l.id DESC LIMIT 60").fetchall()]
         log = [dict(r) for r in c.execute(
             "SELECT created_at, to_email, subject, status FROM email_log ORDER BY id DESC LIMIT 40").fetchall()]
         qc = {
@@ -89,7 +93,7 @@ def board_payload() -> dict:
             "need_site": c.execute("SELECT COUNT(*) FROM leads WHERE status='new' AND (demo_token IS NULL OR demo_token='')").fetchone()[0],
             "need_send": c.execute("SELECT COUNT(*) FROM leads WHERE status='site_generated' AND emailed=0").fetchone()[0],
         }
-    for l in leads:
+    for l in leads + calls:
         l["demo_url"] = f"{DEMO_BASE_URL}/demo/{l['demo_token']}" if l.get("demo_token") else None
         for k in ("business_id",):
             l.pop(k, None)
@@ -113,7 +117,7 @@ def board_payload() -> dict:
         },
         "today": {"city": cities[doy % len(cities)] if cities else "", "category": cats[doy % len(cats)] if cats else ""},
         "cities": cities, "categories": cats, "stats": stats, "queue_counts": qc,
-        "leads": leads, "research": research, "log": entries[:60],
+        "leads": leads, "calls": calls, "log": entries[:60],
     }
 
 
@@ -357,6 +361,10 @@ class Handler(BaseHTTPRequestHandler):
             fields = {}
             if body.get("status") in LEAD_STATUSES:
                 fields["status"] = body["status"]
+                if body["status"] == "proposed":
+                    # Contacted by hand (call list): keep the daily job from pitching again.
+                    fields["emailed"] = 1
+                    fields["email_sent_at"] = db.now()
                 if body["status"] == "replied":
                     fields["replied"] = 1
                 if body["status"] == "sold":
