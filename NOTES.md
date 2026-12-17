@@ -340,3 +340,9 @@ Phone is the reachable channel: 300+ leads now have numbers.
 - Probe results (real Google, 2026-12-17): of 20 unverified leads, 5 none, 4 social_only, 6 has_site, 1 closed,
   4 unknown. Google Nearby types optician and accountant were rejected (accountant is now "accounting";
   optician is not scanned).
+
+## 2026-12-17 — claude (daily run is dry until the founder approves)
+
+`pipeline.yml` now sends the dry-run header on every run unless the repo variable `PIPELINE_LIVE` is
+exactly `true`. The scheduled run still scans, verifies and builds demos at full size; it just sends nothing
+and its report (would_send_items) is in the workflow log. Go live: `gh variable set PIPELINE_LIVE --body true`.

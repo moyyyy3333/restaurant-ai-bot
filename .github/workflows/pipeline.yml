@@ -11,6 +11,8 @@ on:
         required: true
         default: true
 
+# Sends nothing unless the repo variable PIPELINE_LIVE is exactly "true" (founder asked for dry runs
+# until he has read a daily report). Go live: gh variable set PIPELINE_LIVE --body true
 jobs:
   run-pipeline:
     runs-on: ubuntu-latest
@@ -21,7 +23,7 @@ jobs:
           code=$(curl -s -o /tmp/pipeline.json -w '%{http_code}' \
             -X POST "https://restaurant-ai-bot-n844.onrender.com/pipeline/run" \
             -H "X-Pipeline-Token: ${{ secrets.PIPELINE_TOKEN }}" \
-            -H "X-Pipeline-Dry-Run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}" \
+            -H "X-Pipeline-Dry-Run: ${{ ((github.event_name == 'workflow_dispatch' && inputs.dry_run) || vars.PIPELINE_LIVE != 'true') && 'true' || 'false' }}" \
             -H "X-Pipeline-Scan-Budget: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}" \
             -H "X-Pipeline-Scan-Results: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}" \
             -H "X-Pipeline-Work-Limit: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}" \
