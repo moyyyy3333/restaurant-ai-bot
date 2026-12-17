@@ -208,3 +208,15 @@ Phone is the reachable channel: 300+ leads now have numbers.
   off for reduced motion).
 - Existing demos are cached HTML in `demo_sites.html`, so they keep the old look
   (and the $299 line) until rebuilt. Not rebuilt — shared DB, needs Matthew's OK.
+
+## 2026-12-17 — claude (design v2 + restyle of saved demos)
+
+- New `polish.py`: one theme-independent CSS layer plus emblem (with a trade
+  icon), a "Questions? Call us." band, and a two-column claim section with a
+  what-you-get list. `generator.py` uses it for new sites.
+- **Do not regenerate saved demos to change the look** — `rebuild_demo` runs with
+  `use_ai=False, fetch_place=False` and would drop the 133 real menus and 74
+  hour tables. Use `scripts/restyle_demos.py --write`: it changes chrome only,
+  is idempotent, and compare-and-swaps each row.
+- Backup of all 636 `demo_sites` rows before the restyle is on Matthew's Mac
+  (`~/Projects/restaurant-ai-bot-demo-backup-2026-12-17/demo_sites.json`).

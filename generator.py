@@ -16,10 +16,11 @@ import re
 import secrets
 from datetime import datetime
 
-from config import (BUILD_PRICE_USD, BUSINESS_CATEGORIES, CARE_MONTHLY_USD,
-                    CARE_YEARLY_USD, theme_for)
+from config import BUSINESS_CATEGORIES, theme_for
 from profiles import (FOOD_CATEGORIES, PROFILES, TRADE_CATEGORIES, infer_cuisine,
                       looks_generic, profile_for)
+from polish import STYLE_TAG, callband_html, claim_html, emblem_html
+from polish import monogram as _monogram
 from writer import write_copy
 
 # Mood is a light overlay on top of the category family — not a reskin.
@@ -214,16 +215,6 @@ SAMPLE = {
         ("Orders", "If we do not have it"),
     ],
 }
-
-
-def _monogram(name: str) -> str:
-    words = [w for w in re.findall(r"[A-Za-z0-9]+", re.sub(r"['’]", "", name or ""))
-             if w.lower() not in {"the", "a", "an", "and", "of", "la", "el", "los", "las"}]
-    if len(words) >= 2:
-        return (words[0][0] + words[1][0]).upper()
-    if words:
-        return words[0][:2].upper()
-    return (name or "·")[:1].upper()
 
 
 def _esc(value) -> str:
@@ -742,37 +733,6 @@ footer{{border-top:1px solid var(--line);padding-block:1.7rem;margin-top:1.2rem;
   .board-row p{{text-align:left}}
   .board-row .rule{{display:none}}
 }}
-/* —— polish: emblem, hero texture, reading rhythm, scroll reveal —— */
-p{{text-wrap:pretty}}
-.emblem{{position:relative;display:grid;justify-items:center;gap:.55rem;text-align:center;
-  padding:clamp(1.6rem,3vw,2.4rem) 1.4rem;border-radius:var(--rc);
-  border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);
-  background:
-    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb,var(--accent) 16%,transparent), transparent 70%),
-    color-mix(in srgb,currentColor 4%,transparent)}}
-.emblem .mono{{width:clamp(110px,14vw,150px);height:clamp(110px,14vw,150px);font-size:clamp(2.2rem,1.6rem + 2vw,3.2rem);
-  border-width:2px;box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 10%,transparent),
-  0 0 0 9px color-mix(in srgb,var(--accent) 30%,transparent)}}
-.emblem-l{{font-size:.75rem;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:650;margin-top:.6rem}}
-.emblem-c{{font-family:var(--display);font-size:var(--step-1);opacity:.85}}
-.hero::after{{content:"";position:absolute;inset:auto -10% -40% auto;width:min(620px,70vw);aspect-ratio:1;
-  border-radius:50%;pointer-events:none;
-  background:radial-gradient(closest-side, color-mix(in srgb,var(--accent) 14%,transparent), transparent);
-  z-index:0}}
-.hero .wrap{{position:relative;z-index:1}}
-.family-trade .hero{{background:
-    linear-gradient(color-mix(in srgb,var(--on-hero) 5%,transparent) 1px, transparent 1px) 0 0/40px 40px,
-    linear-gradient(90deg, color-mix(in srgb,var(--on-hero) 5%,transparent) 1px, transparent 1px) 0 0/40px 40px,
-    var(--hero)}}
-.panel{{box-shadow:0 1px 0 var(--line),0 18px 40px -28px color-mix(in srgb,var(--ink) 40%,transparent)}}
-.btn{{transition:filter .15s ease,translate .15s ease}}
-.btn:hover{{translate:0 -1px}}
-@media (prefers-reduced-motion:no-preference){{
-  @supports ((animation-timeline: view()) and (animation-range: entry)){{
-    @keyframes rise{{from{{opacity:0;translate:0 24px}}}}
-    main section .wrap > *{{animation:rise auto linear backwards;animation-timeline:view();animation-range:entry 0% entry 60%}}
-  }}
-}}
 @media print{{
   nav,.callbar,.wm,.claimbar,#claim,.map{{display:none!important}}
   body{{background:#fff;color:#000;font-size:11pt}}
@@ -950,9 +910,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     # Honest omission: no fake photo frames or "sample image" chrome.
     aside = (
         f'<aside class="hero-aside">'
-        f'<div class="emblem" aria-hidden="true"><div class="mono">{_esc(_monogram(name))}</div>'
-        f'<span class="emblem-l">{_esc(label)}</span>'
-        f'{f"<span class=emblem-c>{city_s}</span>" if city_s else ""}</div>'
+        f'{emblem_html(name, _esc(label), city_s, cat)}'
         f'{facts_html}</aside>'
     )
     if family in {"cafe", "bakery", "atelier", "clinic", "counter"}:
@@ -969,7 +927,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
 <meta property="og:type" content="website">
 <title>{name_s}{(' · ' + city_s) if city_s else ''}</title>
 <script type="application/ld+json">{ld_json}</script>
-<style>{_css(theme, mood)}</style></head>
+<style>{_css(theme, mood)}</style>{STYLE_TAG}</head>
 <body class="family-{family} mood-{mood_name}" data-family="{family}" data-category="{cat}" data-cuisine="{cuisine}">
 <a class="skip" href="#main">Skip to content</a>
 {mark}
@@ -1003,6 +961,8 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
   {menu_note}
 </div></section>
 
+{callband_html(tel, phone_s)}
+
 <section id="visit"><div class="wrap">
   <div class="sec-h">
     <div><p class="kicker">{_esc(theme['visit_kicker'])}</p><h2>Visit</h2></div>
@@ -1021,22 +981,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
   {map_html}
 </div></section>
 
-<section id="claim"><div class="wrap">
-  <p class="kicker">Make it real</p>
-  <hr class="hairline">
-  <h2>Want this live on your domain?</h2>
-  <p><strong>${BUILD_PRICE_USD}</strong> one-time — we finish your menu, hours, and photos.</p>
-  <p><strong>Care ${CARE_MONTHLY_USD}/mo</strong> (or <strong>${CARE_YEARLY_USD}/yr</strong>) —
-     hosting, SSL, monitoring, and small menu/hours tweaks so it stays live.</p>
-  <p class="price">${BUILD_PRICE_USD} builds it. Care keeps it live.</p>
-  <div class="claim-actions">
-    <a class="btn" href="/claim/start?care=none">Claim this site — ${BUILD_PRICE_USD}</a>
-    <a class="btn ghost" href="/claim/start?care=monthly">Care ${CARE_MONTHLY_USD}/mo</a>
-    <a class="btn ghost" href="/claim/start?care=yearly">Care ${CARE_YEARLY_USD}/yr</a>
-  </div>
-  <p>This sample was built for {name_s} at no cost, and nothing is published.
-     Reply to the email that brought you here. Every email has a one-click opt-out.</p>
-</div></section>
+{claim_html(name_s)}
 </main>
 
 <div class="wrap">
