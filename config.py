@@ -71,6 +71,8 @@ PUBLIC_BASE_URL = (
 ).rstrip("/")
 DEMO_BASE_URL = (os.getenv("DEMO_BASE_URL") or PUBLIC_BASE_URL).rstrip("/")
 DEMO_EXPIRE_HOURS = int(os.getenv("DEMO_EXPIRE_HOURS", "336"))
+# A sample page stops working this long after a real visitor first opens it (so it cannot be copied).
+DEMO_OPEN_WINDOW_HOURS = int(os.getenv("DEMO_OPEN_WINDOW_HOURS", "48"))
 PORT = int(os.getenv("PORT", "8080"))
 # Turso (hosted libSQL) — replaces local SQLite so data survives Render deploys.
 TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL", "")

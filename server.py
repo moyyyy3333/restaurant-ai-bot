@@ -29,7 +29,7 @@ from config import (
     DAILY_SEND_LIMIT,
     DEFAULT_CITIES,
     DEMO_BASE_URL,
-    DEMO_EXPIRE_HOURS,
+    DEMO_OPEN_WINDOW_HOURS,
     PORT,
     validate_production_urls,
 )
@@ -44,7 +44,25 @@ BOARD_KEY = (os.getenv("BOARD_KEY") or os.getenv("PIPELINE_TOKEN") or "").strip(
 
 # Token URLs are unguessable unpublished previews. Short CDN cache + SWR so
 # repeat opens skip the origin. Bump s-maxage only if demo HTML must be fresher.
-DEMO_CACHE_CONTROL = "public, max-age=60, s-maxage=120, stale-while-revalidate=86400"
+# stale-while-revalidate kept short so an expired sample cannot keep being served from a cache.
+DEMO_CACHE_CONTROL = "public, max-age=60, s-maxage=60, stale-while-revalidate=60"
+
+# ponytail: user-agent match only; a scraper that lies about its agent still counts as a visitor.
+_ROBOT_WORDS = ("bot", "spider", "crawl", "slurp", "preview", "headless", "curl", "wget", "python", "go-http",
+                "facebookexternalhit", "whatsapp", "embedly", "skype")
+
+
+def is_robot(user_agent: str) -> bool:
+    ua = (user_agent or "").lower()
+    return not ua or any(w in ua for w in _ROBOT_WORDS)
+
+
+def demo_expired(lead) -> bool:
+    """True once DEMO_OPEN_WINDOW_HOURS have passed since a real visitor first opened it."""
+    first = lead["demo_first_open"] if lead and "demo_first_open" in lead.keys() else None
+    if not first or lead["claimed"]:
+        return False
+    return datetime.now() > datetime.fromisoformat(first) + timedelta(hours=DEMO_OPEN_WINDOW_HOURS)
 
 
 def servable_demo_html(html, name: str = "") -> bool:
@@ -237,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_out(200, payload)
 
         if parts[0] == "demo" and len(parts) > 1:
-            return self.serve_demo(parts[1])
+            return self.serve_demo(parts[1], owner="o=1" in (u.query or "").split("&"))
 
         if parts[0] == "unsubscribe":
             email = (parse_qs(u.query).get("e") or [""])[0]
@@ -293,19 +311,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def _record_demo_open(self, lead, token: str):
         try:
-            db.record_demo_open(
-                token, lead["id"],
-                (datetime.now() + timedelta(hours=DEMO_EXPIRE_HOURS)).isoformat())
+            db.record_demo_open(token, lead["id"])
         except Exception as e:
             print(f"  could not record demo open: {e}")
 
-    def serve_demo(self, token: str):
+    def serve_demo(self, token: str, owner: bool = False):
         t0 = time.perf_counter()
         lead, demo = db.get_lead_and_demo(token)
         db_ms = (time.perf_counter() - t0) * 1000
         if not demo or not lead:
             return self.send(404, page("Expired", "<h1>This sample isn't available</h1>"
                                        "<p>The link may have expired.</p>"))
+        if not owner and demo_expired(lead):
+            contact = preview_contact_email()
+            ask = f' Email <a href="mailto:{contact}">{contact}</a> and we will send a fresh one.' if contact else ""
+            return self.send(410, page("Sample expired", "<h1>This sample has expired</h1>"
+                                       "<p>Samples stay open for 48 hours after they are first viewed."
+                                       f"{ask}</p>"), headers={"Cache-Control": "no-store"})
         stored = demo["html"] if "html" in demo.keys() else None
         gen_ms = 0.0
         if servable_demo_html(stored, lead["name"] or ""):
@@ -326,7 +348,8 @@ class Handler(BaseHTTPRequestHandler):
         )
         result = self.send(
             200, body, headers=self._demo_headers(cache, db_ms, gen_ms, total_ms))
-        self._record_demo_open(lead, token)
+        if not owner and not is_robot(self.headers.get("User-Agent", "")):
+            self._record_demo_open(lead, token)
         return result
 
     # --------------------------------------------------------------------- POST

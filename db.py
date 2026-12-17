@@ -239,6 +239,7 @@ def init_db():
         _ensure_column(c, "leads", "care_plan", "TEXT")
         _ensure_column(c, "leads", "website_verified_at", "TEXT")
         _ensure_column(c, "leads", "care_status", "TEXT")
+        _ensure_column(c, "leads", "demo_first_open", "TEXT")
         _ensure_column(c, "claims", "stripe_subscription_id", "TEXT")
         _ensure_column(c, "claims", "stripe_customer_id", "TEXT")
         _ensure_column(c, "claims", "buyer_email", "TEXT")
@@ -426,13 +427,13 @@ def bump_demo_views(token: str):
         c.execute("UPDATE demo_sites SET views = views + 1 WHERE token = ?", (token,))
 
 
-def record_demo_open(token: str, lead_id: int, expires_at: str):
-    """Views + expiry in one connection, after the HTML has been sent."""
+def record_demo_open(token: str, lead_id: int):
+    """A real visitor opened the sample: count it and start the lead's 48h clock once."""
     with conn() as c:
         c.execute("UPDATE demo_sites SET views = views + 1 WHERE token = ?", (token,))
-        if lead_id and expires_at:
-            c.execute("UPDATE leads SET demo_expires_at = ? WHERE id = ?",
-                      (expires_at, lead_id))
+        if lead_id:
+            c.execute("UPDATE leads SET demo_first_open = ? WHERE id = ? AND demo_first_open IS NULL",
+                      (now(), lead_id))
 
 
 # ----------------------------------------------------------------- suppression
