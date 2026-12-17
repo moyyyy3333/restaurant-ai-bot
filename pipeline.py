@@ -13,6 +13,7 @@ from config import (
     DEMO_BASE_URL,
     DEMO_EXPIRE_HOURS,
     PIPELINE_SCAN_BUDGET,
+    PIPELINE_VERIFY_LIMIT,
     PIPELINE_WORK_LIMIT,
 )
 
@@ -39,6 +40,39 @@ def _fresh_verification(lead) -> str:
     return status if age <= timedelta(days=VERIFY_TTL_DAYS) else ""
 
 
+def verify_unknown(limit: int, errors: list) -> dict:
+    """Clear unverified leads with the deep website check, in parallel.
+
+    Runs before demos are built so nothing is generated for a business that already has a site,
+    and independently of the send limit (verification used to ride on it, so 15 leads a day).
+    Stops adding results once Google's daily quota answers "unchecked".
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from scanner.scanner import deep_check
+
+    leads = [dict(r) for r in db.leads_needing_verification(limit)]
+    counts: dict = {}
+
+    def one(lead):
+        try:
+            return lead, deep_check(lead)
+        except Exception as exc:
+            errors.append({"stage": "verify", "lead": lead["id"], "error": str(exc)})
+            return lead, None
+
+    with ThreadPoolExecutor(6) as pool:
+        for lead, v in pool.map(one, leads):
+            if not v or v["verdict"] == "unchecked":
+                counts["unchecked"] = counts.get("unchecked", 0) + 1
+                continue
+            try:
+                if db.apply_verification(lead["id"], lead["status"], lead["website_status"] or "", v["verdict"]):
+                    counts[v["verdict"]] = counts.get(v["verdict"], 0) + 1
+            except Exception as exc:  # a failed write loses one verdict, not the whole stage
+                errors.append({"stage": "verify", "lead": lead["id"], "error": str(exc)})
+    return counts
+
+
 def run_daily(
     send_limit: int | None = None,
     scan_budget: int | None = None,
@@ -53,6 +87,7 @@ def run_daily(
     send_limit = DAILY_SEND_LIMIT if send_limit is None else max(0, send_limit)
     scan_budget = PIPELINE_SCAN_BUDGET if scan_budget is None else max(0, scan_budget)
     dry_run = send_limit == 0
+    work_limit_arg = work_limit
     work_limit = max(
         1, PIPELINE_WORK_LIMIT if work_limit is None else min(work_limit, 100))
     errors = []
@@ -69,6 +104,13 @@ def run_daily(
     except Exception as exc:
         found = 0
         errors.append({"stage": "scan", "error": str(exc)})
+
+    verified = {}
+    try:
+        verified = verify_unknown(
+            PIPELINE_VERIFY_LIMIT if work_limit_arg is None else work_limit, errors)
+    except Exception as exc:
+        errors.append({"stage": "verify", "error": str(exc)})
 
     made = []
     for lead in db.leads_needing_site(limit=work_limit):
@@ -139,36 +181,40 @@ def run_daily(
         except Exception as exc:
             errors.append({"stage": "verify", "lead": lead["id"], "error": str(exc)})
             continue
-        if status == "has_site":
-            db.update_lead(lead["id"], website_status="has_site", status="dead")
+        try:
+            if status == "has_site":
+                db.update_lead(lead["id"], website_status="has_site", status="dead")
+                continue
+            if status == "unknown":
+                db.update_lead(lead["id"], website_status="unknown")
+                skipped_unknown.append({"lead": lead["id"], "name": lead["name"]})
+                continue
+            db.update_lead(lead["id"], website_status=status)
+            url = f"{DEMO_BASE_URL}/demo/{lead['demo_token']}"
+            channel = "email" if lead["email"] else "sms"
+            target = lead["email"] or lead["phone"]
+            if dry_run:
+                would_send.append({
+                    "lead": lead["id"], "name": lead["name"],
+                    "channel": channel, "target": target, "demo_url": url,
+                })
+                continue
+            if channel == "email":
+                result = send_proposal(
+                    business_name=str(lead["name"]), demo_url=url,
+                    owner_email=lead["email"], category=lead["category"] or "business",
+                    city=lead["city"] or "", lead_id=lead["id"])
+            else:
+                result = send_sms(
+                    lead["phone"], build_sms(str(lead["name"]), url))
+            if result:
+                db.update_lead(
+                    lead["id"], emailed=1, email_sent_at=datetime.now().isoformat(),
+                    status="proposed")
+                sent.append({"lead": lead["id"], channel: target})
+        except Exception as exc:  # one failed write must not abort everyone behind this lead
+            errors.append({"stage": "send", "lead": lead["id"], "error": str(exc)})
             continue
-        if status == "unknown":
-            db.update_lead(lead["id"], website_status="unknown")
-            skipped_unknown.append({"lead": lead["id"], "name": lead["name"]})
-            continue
-        db.update_lead(lead["id"], website_status=status)
-        url = f"{DEMO_BASE_URL}/demo/{lead['demo_token']}"
-        channel = "email" if lead["email"] else "sms"
-        target = lead["email"] or lead["phone"]
-        if dry_run:
-            would_send.append({
-                "lead": lead["id"], "name": lead["name"],
-                "channel": channel, "target": target, "demo_url": url,
-            })
-            continue
-        if channel == "email":
-            result = send_proposal(
-                business_name=str(lead["name"]), demo_url=url,
-                owner_email=lead["email"], category=lead["category"] or "business",
-                city=lead["city"] or "", lead_id=lead["id"])
-        else:
-            result = send_sms(
-                lead["phone"], build_sms(str(lead["name"]), url))
-        if result:
-            db.update_lead(
-                lead["id"], emailed=1, email_sent_at=datetime.now().isoformat(),
-                status="proposed")
-            sent.append({"lead": lead["id"], channel: target})
 
     return {
         "ok": not errors,
@@ -177,6 +223,7 @@ def run_daily(
         "work_limit": work_limit,
         "send_limit": send_limit,
         "scanned_new": found,
+        "verified": verified,
         "sites_generated": len(made),
         "emails_found": len(enriched),
         "proposals_sent": len(sent),

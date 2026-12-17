@@ -514,9 +514,9 @@ GOOGLE_TYPE = {
     "salon": "beauty_salon", "auto": "car_repair", "gym": "gym", "florist": "florist",
     "dentist": "dentist", "lawyer": "lawyer", "plumber": "plumber", "electrician": "electrician",
     "roofer": "roofing_contractor", "locksmith": "locksmith", "jewelry": "jewelry_store",
-    "veterinary": "veterinary_care", "optician": "optician", "dry_cleaning": "laundry",
-    "accountant": "accountant", "estate_agent": "real_estate_agency",
-}
+    "veterinary": "veterinary_care", "dry_cleaning": "laundry",
+    "accountant": "accounting", "estate_agent": "real_estate_agency",
+}  # Each value was accepted by Google's Nearby API on 2026-12-17; optician has no Google type, so it is not scanned.
 _NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
 _NEARBY_FIELDS = ("places.id,places.displayName,places.formattedAddress,places.websiteUri,"
                   "places.nationalPhoneNumber,places.rating,places.businessStatus")

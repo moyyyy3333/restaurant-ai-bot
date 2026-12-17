@@ -1,13 +1,8 @@
 """Discovery finds Google listings without a real website and stores them as unverified."""
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-
-_TMP = Path(tempfile.mkdtemp()) / "discovery-test.db"
-os.environ["TURSO_DATABASE_URL"] = str(_TMP)
-os.environ["TURSO_AUTH_TOKEN"] = "test-token"
 
 import db  # noqa: E402
 from scanner import scanner  # noqa: E402
@@ -22,6 +17,13 @@ def place(pid, name, phone="(713) 555-0100", website="", status="OPERATIONAL"):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        # db may already be imported by an earlier test module, so point it at a fresh file here.
+        db.TURSO_DATABASE_URL = str(Path(tempfile.mkdtemp()) / "discovery-test.db")
+        db.TURSO_AUTH_TOKEN = "test-token"
+        db._schema_ready = False
+        db.init_db()
+
     def test_scan_area_keeps_only_callable_unverified_newcomers(self):
         db.ensure_schema()
         listings = [
@@ -46,6 +48,13 @@ class DiscoveryTests(unittest.TestCase):
         with patch.object(scanner, "_places_nearby", return_value=[place("g", "Domain Haver Cafe", "(713) 555-0107")]), \
              patch.object(scanner, "check_domains", return_value={"verdict": "has_site"}):
             self.assertEqual(scanner.scan_area("Montrose", "houston", "cafe"), 0)
+
+    def test_every_google_type_was_accepted_by_google(self):
+        probed_ok = {"restaurant", "cafe", "bakery", "barber_shop", "beauty_salon", "car_repair", "gym",
+                     "florist", "dentist", "lawyer", "plumber", "electrician", "roofing_contractor",
+                     "locksmith", "jewelry_store", "veterinary_care", "laundry", "accounting",
+                     "real_estate_agency"}
+        self.assertLessEqual(set(scanner.GOOGLE_TYPE.values()), probed_ok)  # a typo here = 400 from Google every day
 
     def test_daily_sample_skips_categories_google_cannot_search(self):
         calls = []
