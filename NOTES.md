@@ -324,3 +324,19 @@ Phone is the reachable channel: 300+ leads now have numbers.
   (Nearby has no paging, 20 max). Probe: 2 calls found 6 genuinely new small businesses.
 - Not touched: Twilio is still unconfigured. If it is ever set, `pipeline.py` texts phone-only leads
   automatically once verified; gate that before adding keys.
+
+## 2026-12-17 — claude (verify-first pipeline)
+
+- New stage `pipeline.verify_unknown` runs BEFORE demos are built: the deep website check (`scanner.deep_check`)
+  for up to `PIPELINE_VERIFY_LIMIT` (default 80) unverified leads that have a phone, 6 at a time, writing
+  none / social_only / has_site (dead) / closed (dead) with compare-and-swap (`db.apply_verification`).
+  `unchecked` (Google quota) leaves the lead untouched for tomorrow. Google's real cap for text search is
+  100 a day for this project, so stay under it; `GOOGLE_PLACES_DAILY_BUDGET` is only our own ceiling.
+- `db.leads_needing_site` now builds demos only for none/social_only leads (no demos wasted on has_site).
+- `db.leads_needing_email` no longer returns proposed leads or leads whose notes show hand contact
+  (texted / called / emailed / landline). A dry run had listed 12 already-texted leads as "would send".
+- `db.write_lock` serializes counter and verdict writes: parallel workers hit SQLITE_BUSY on Turso.
+- Each lead in the send stage is wrapped so one failed write cannot abort the run.
+- Probe results (real Google, 2026-12-17): of 20 unverified leads, 5 none, 4 social_only, 6 has_site, 1 closed,
+  4 unknown. Google Nearby types optician and accountant were rejected (accountant is now "accounting";
+  optician is not scanned).

@@ -108,6 +108,9 @@ STRIPE_PRICE_CARE_YEARLY = os.getenv("STRIPE_PRICE_CARE_YEARLY", "").strip()
 DAILY_SEND_LIMIT = int(os.getenv("DAILY_SEND_LIMIT", "15"))
 PIPELINE_WORK_LIMIT = int(os.getenv("PIPELINE_WORK_LIMIT", "25"))
 PIPELINE_SCAN_BUDGET = int(os.getenv("PIPELINE_SCAN_BUDGET", "12"))
+# Deep website checks per daily run. Google caps Text Search at 100/day for this project (not the
+# GOOGLE_PLACES_DAILY_BUDGET counter), so stay under it; the stage also stops on the first quota error.
+PIPELINE_VERIFY_LIMIT = int(os.getenv("PIPELINE_VERIFY_LIMIT", "80"))
 
 # Hard daily ceilings for metered providers. Counters live in ops_meta, so all
 # Render processes share them when Turso is configured.

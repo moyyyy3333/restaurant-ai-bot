@@ -9,6 +9,7 @@ keep the rest of the codebase (bot.py, server.py, ...) untouched.
 """
 
 import os
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -357,10 +358,38 @@ def update_lead(lead_id: int, **fields):
 
 
 def leads_needing_site(limit: int = 25):
+    """Build demos only for leads the website check cleared (never for unverified or has-site ones)."""
     with conn() as c:
         return c.execute(
             "SELECT * FROM leads WHERE demo_token IS NULL AND status = 'new' "
+            "AND website_status IN ('none','social_only') "
             "ORDER BY rating DESC NULLS LAST LIMIT ?", (limit,)).fetchall()
+
+
+def leads_needing_verification(limit: int = 80):
+    """Callable leads nobody has verified, least recently tried first."""
+    with conn() as c:
+        return c.execute(
+            "SELECT * FROM leads WHERE status IN ('new','site_generated') "
+            "AND (website_status IS NULL OR website_status IN ('','unknown')) "
+            "AND phone IS NOT NULL AND phone != '' "
+            "ORDER BY website_verified_at IS NOT NULL, website_verified_at, id LIMIT ?",
+            (limit,)).fetchall()
+
+
+def apply_verification(lead_id: int, was_status: str, was_website: str, verdict: str) -> bool:
+    """Write a deep_check verdict only if the lead is still as we read it (the other agent shares this table)."""
+    new_status = "dead" if verdict in ("has_site", "closed") else was_status
+    new_website = "has_site" if verdict == "has_site" else (was_website if verdict == "closed" else verdict)
+    stamp = datetime.now().isoformat()          # microseconds: unique enough to read back as proof of the write
+    with write_lock, conn() as c:
+        c.execute(
+            "UPDATE leads SET status = ?, website_status = ?, website_verified_at = ? "
+            "WHERE id = ? AND status = ? AND COALESCE(website_status,'') = ?",
+            (new_status, new_website, stamp, lead_id, was_status, was_website or ""))
+        # This driver has no reliable rowcount, so confirm by reading the stamp back.
+        row = c.execute("SELECT website_verified_at FROM leads WHERE id = ?", (lead_id,)).fetchone()
+        return bool(row) and row[0] == stamp
 
 
 def leads_needing_email(limit: int = 25):
@@ -369,7 +398,10 @@ def leads_needing_email(limit: int = 25):
             # Dead leads never leave on their own; left in, they fill the daily
             # LIMIT every run and nobody behind them is ever reached.
             "SELECT * FROM leads WHERE emailed = 0 AND demo_token IS NOT NULL "
-            "AND status != 'dead' "
+            # 'proposed' = already pitched; notes mark hand contact from the board (texted / called / emailed) or a landline bounce.
+            "AND status = 'site_generated' AND COALESCE(notes, '') NOT LIKE '%landline%' "
+            "AND COALESCE(notes, '') NOT LIKE '%texted%' AND COALESCE(notes, '') NOT LIKE '%called%' "
+            "AND COALESCE(notes, '') NOT LIKE '%emailed%' "
             "AND ((email IS NOT NULL AND email != '') "
             "OR (phone IS NOT NULL AND phone != '')) "
             # Email-reachable leads first: a phone-only lead cannot be
@@ -537,13 +569,18 @@ def set_meta(key: str, value: str):
             (key, value, now()))
 
 
+# One process-wide lock for counter and verdict writes: parallel verification workers each opened their own
+# remote transaction and hit SQLITE_BUSY / 'stream idle' errors; it also stops the counter overshooting its cap.
+write_lock = threading.Lock()
+
+
 def consume_daily_budget(name: str, daily_limit: int, amount: int = 1) -> bool:
     """Reserve API calls in UTC-backed meta storage; False means stop calling."""
     if daily_limit <= 0 or amount <= 0:
         return False
     ensure_schema()
     key = f"budget:{name}:{datetime.now(timezone.utc).date().isoformat()}"
-    with conn() as c:
+    with write_lock, conn() as c:
         row = c.execute("SELECT value FROM ops_meta WHERE key = ?", (key,)).fetchone()
         used = int(row["value"] or 0) if row else 0
         if used + amount > daily_limit:
