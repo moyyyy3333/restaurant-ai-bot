@@ -251,6 +251,50 @@ class HandlerTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_demo_expires_48h_after_first_real_open_not_before(self):
+        from datetime import datetime, timedelta
+        lid = self._seed_demo(token="clock-token", html="<html>OLD GENERIC</html>")
+        httpd = self._serve()
+        try:
+            hdr = {"User-Agent": "Mozilla/5.0 (iPhone) Safari"}
+            def get(path, ua=hdr["User-Agent"]):
+                import urllib.request
+                req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_address[1]}{path}", headers={"User-Agent": ua})
+                try:
+                    r = urllib.request.urlopen(req, timeout=20); return r.status, r.read()
+                except urllib.error.HTTPError as e:
+                    return e.code, e.read()
+            # bots and the owner (?o=1) do not start the clock or count as views
+            self.assertEqual(get("/demo/clock-token", "facebookexternalhit/1.1")[0], 200)
+            self.assertEqual(get("/demo/clock-token?o=1")[0], 200)
+            with db.conn() as c:
+                self.assertIsNone(c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0])
+                self.assertEqual(c.execute("SELECT views FROM demo_sites WHERE token='clock-token'").fetchone()[0], 0)
+            # a real visitor starts the clock, once
+            self.assertEqual(get("/demo/clock-token")[0], 200)
+            with db.conn() as c:
+                first = c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0]
+            self.assertTrue(first)
+            self.assertEqual(get("/demo/clock-token")[0], 200)
+            with db.conn() as c:
+                self.assertEqual(c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0], first)
+            # 49 hours later: gone for visitors and bots, still open for the owner
+            old = (datetime.now() - timedelta(hours=49)).isoformat(timespec="seconds")
+            with db.conn() as c:
+                c.execute("UPDATE leads SET demo_first_open=? WHERE id=?", (old, lid))
+            status, body = get("/demo/clock-token")
+            self.assertEqual(status, 410)
+            self.assertIn(b"expired", body)
+            self.assertEqual(get("/demo/clock-token", "Twitterbot/1.0")[0], 410)
+            self.assertEqual(get("/demo/clock-token?o=1")[0], 200)
+            # a paid (claimed) site never expires
+            with db.conn() as c:
+                c.execute("UPDATE leads SET claimed=1 WHERE id=?", (lid,))
+            self.assertEqual(get("/demo/clock-token")[0], 200)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
     def test_demo_serves_stored_html_without_rebuild(self):
         html, _ = generate_site(
             "Taqueria Test", "123 Main St", "(713) 555-0100",
@@ -263,7 +307,7 @@ class HandlerTests(unittest.TestCase):
                 status, body, headers = self._get(httpd, "/demo/cached-token")
             self.assertEqual(status, 200)
             self.assertEqual(headers.get("x-demo-cache"), "hit")
-            self.assertIn("s-maxage=120", headers.get("cache-control", ""))
+            self.assertIn("s-maxage=60", headers.get("cache-control", ""))
             self.assertIn("stale-while-revalidate", headers.get("cache-control", ""))
             self.assertEqual(headers.get("cdn-cache-control"), server.DEMO_CACHE_CONTROL)
             self.assertEqual(headers.get("vercel-cdn-cache-control"),
