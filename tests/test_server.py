@@ -298,17 +298,20 @@ class HandlerTests(unittest.TestCase):
         db.ensure_schema()
         def lead(name, **kw):
             bid = db.upsert_business(google_place_id=name, name=name, city="houston")
-            lid = db.create_lead(bid, name=name, city="houston", category="cafe", **kw)
+            lid = db.create_lead(bid, name=name, city="houston", category="cafe",
+                                 **{k: v for k, v in kw.items() if k != "site"})
             db.create_demo_site(lid, bid, "<html></html>", "tok" + name)
-            db.update_lead(lid, status="site_generated", demo_token="tok" + name)
+            db.update_lead(lid, status="site_generated", demo_token="tok" + name,
+                           website_status=kw.pop("site", "none"))
             return lid
         want = lead("Phone", phone="(713) 555-0100")
         lead("NoPhone")
+        unsure = lead("Unsure", phone="713-555-0102", site="unknown")
         dead = lead("Dead", phone="713-555-0101")
         db.update_lead(dead, status="dead")
 
         self.assertEqual([c["id"] for c in server.board_payload()["calls"]], [want])
-        self.assertEqual([l["id"] for l in db.leads_needing_email()], [want])
+        self.assertEqual([l["id"] for l in db.leads_needing_email()], [want, unsure])
 
         httpd = self._serve()
         try:
@@ -321,7 +324,7 @@ class HandlerTests(unittest.TestCase):
         finally:
             httpd.shutdown()
         self.assertEqual(server.board_payload()["calls"], [])
-        self.assertEqual(db.leads_needing_email(), [])
+        self.assertEqual([l["id"] for l in db.leads_needing_email()], [unsure])
 
     def test_empty_turso_url_uses_local_file(self):
         local = Path(tempfile.mkdtemp()) / "ephemeral.db"
