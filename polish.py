@@ -78,15 +78,22 @@ _PHOTOS = {
     "cup": ["1554118811-1e0d58224f24", "1495474472287-4d71bcdd2085",
             "1555507036-ab1f4038808a", "1509042239860-f550ce710b93",
             "1501339847302-ac426a4a7cbb"],
-    "trade": ["1607472586893-edb57bdc0e39", "1585704032915-c3400ca199e7",
-              "1621905251189-08b45d6a269e", "1504328345606-18bbc8c9d7d1"],
+    "trade": ["1621905251189-08b45d6a269e", "1530124566582-a618bc2615dc",
+              "1504328345606-18bbc8c9d7d1", "1504148455328-c376907d081c",
+              "1581244277943-fe4a9c777189"],
+    "chair": ["1560066984-138dadb4c035", "1522337360788-8b13dee7a37e",
+              "1503951914875-452162b0f3f1", "1540555700478-4be289fbecef"],
+    # Per-category sets win over the kind's set; an empty list means none fit.
+    "plumber": ["1542013936693-884638332954", "1607472586893-edb57bdc0e39",
+                "1620626011761-996317b8d101", "1585704032915-c3400ca199e7"],
+    "tattoo": [],
 }
 
 
 def _photos(name: str, category: str) -> list:
     """One hero photo then three gallery photos, rotated per business so
     neighbouring demos do not open on the same picture."""
-    ids = _PHOTOS.get(_ICON_FOR.get(category, "shop"))
+    ids = _PHOTOS.get(category, _PHOTOS.get(_ICON_FOR.get(category, "shop")))
     if not ids:
         return []
     start = zlib.crc32((name or "").encode()) % len(ids)
