@@ -26,9 +26,9 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-DEFAULT_BASE = "https://restaurant-ai-bot-two.vercel.app"
+DEFAULT_BASE = "https://restaurant-ai-bot-n844.onrender.com"
 STATS_URLS = (
-    "https://restaurant-ai-bot-two.vercel.app/stats",
+    "https://restaurant-ai-bot-n844.onrender.com/stats",
     "https://restaurant-ai-bot-n844.onrender.com/stats",
 )
 
@@ -489,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
         if db_rows else
         "No Turso/local secrets in this environment. Tokens come from public "
         "GitHub Actions Daily lead pipeline logs and Growth PR demo URLs, "
-        "then each live `https://restaurant-ai-bot-two.vercel.app/demo/<token>` "
+        "then each live `https://restaurant-ai-bot-n844.onrender.com/demo/<token>` "
         "was fetched and parsed for `data-menu-source`."
     )
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

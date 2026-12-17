@@ -23,9 +23,9 @@ class ExportDemosIndexTests(unittest.TestCase):
     def test_public_url_pattern(self):
         self.assertEqual(
             demo_url("EBMKiuowROVS"),
-            "https://restaurant-ai-bot-two.vercel.app/demo/EBMKiuowROVS",
+            "https://restaurant-ai-bot-n844.onrender.com/demo/EBMKiuowROVS",
         )
-        self.assertTrue(PROD_HOST.endswith("restaurant-ai-bot-two.vercel.app"))
+        self.assertTrue(PROD_HOST.endswith("restaurant-ai-bot-n844.onrender.com"))
 
     def test_committed_index_is_real_tokens_only(self):
         with (ROOT / "demos-index.csv").open(encoding="utf-8") as fh:
@@ -75,7 +75,7 @@ class ExportDemosIndexTests(unittest.TestCase):
             self.assertEqual(out[0]["name"], "Alpha Grill")
             md = md_path.read_text(encoding="utf-8")
             self.assertIn("Rows in this file: **2**", md)
-            self.assertIn("| Alpha Grill | https://restaurant-ai-bot-two.vercel.app/demo/aaa |", md)
+            self.assertIn("| Alpha Grill | https://restaurant-ai-bot-n844.onrender.com/demo/aaa |", md)
 
 
 if __name__ == "__main__":
