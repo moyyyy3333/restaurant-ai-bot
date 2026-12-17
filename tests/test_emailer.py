@@ -8,7 +8,9 @@ _TMP = Path(tempfile.mkdtemp()) / "emailer-test.db"
 os.environ["TURSO_DATABASE_URL"] = str(_TMP)
 os.environ["TURSO_AUTH_TOKEN"] = "test-token"
 
+import emailer  # noqa: E402
 from emailer import _subject_for, build_email  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 class EmailDraftTests(unittest.TestCase):
@@ -46,6 +48,14 @@ class EmailDraftTests(unittest.TestCase):
             "Via313", "https://example.test/demo/x", "a@b.com", "restaurant")
         self.assertTrue(subject.startswith("Your restaurant"))
         self.assertIn("unsubscribe", html.lower())
+
+class EmailPriceTests(unittest.TestCase):
+    def test_email_quotes_the_build_price_stripe_charges(self):
+        # The email once read PRICE_USD (299 in the shared .env) while checkout charged BUILD_PRICE_USD.
+        with mock.patch.object(emailer, "BUILD_PRICE_USD", 149):
+            _, html, text = build_email("Ace Cafe", "https://x.test/d", "a@b.com", "cafe", "houston")
+        self.assertIn("$149 one-time", text)
+        self.assertIn("$149</b> one-time", html)
 
 
 if __name__ == "__main__":
