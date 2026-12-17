@@ -113,6 +113,8 @@ PIPELINE_SCAN_BUDGET = int(os.getenv("PIPELINE_SCAN_BUDGET", "12"))
 # Render processes share them when Turso is configured.
 LOCATIONIQ_DAILY_BUDGET = int(os.getenv("LOCATIONIQ_DAILY_BUDGET", "30"))
 GOOGLE_PLACES_DAILY_BUDGET = int(os.getenv("GOOGLE_PLACES_DAILY_BUDGET", "50"))
+# Discovery searches (Nearby). Separate from the text-search budget above, which verification uses.
+GOOGLE_NEARBY_DAILY_BUDGET = int(os.getenv("GOOGLE_NEARBY_DAILY_BUDGET", "20"))
 HUNTER_DAILY_BUDGET = int(os.getenv("HUNTER_DAILY_BUDGET", "8"))
 APOLLO_DAILY_BUDGET = int(os.getenv("APOLLO_DAILY_BUDGET", "8"))
 LLM_DAILY_BUDGET = int(os.getenv("LLM_DAILY_BUDGET", "20"))

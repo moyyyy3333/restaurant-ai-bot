@@ -307,3 +307,20 @@ Phone is the reachable channel: 300+ leads now have numbers.
   pass cannot put the generic photos back.
 - Not done: the pipeline does not upgrade newly cleared leads by itself; run
   the script after `deep_verify.py --apply`.
+
+## 2026-12-17 — claude (lead finder replaced: Google Places Nearby)
+
+- The old finder called LocationIQ, whose key went inactive; zero new leads since 2026-09-13 and
+  nothing flagged it. `scanner.scan_area` now uses Google Places Nearby (`_places_nearby`, up to 20
+  listings per call with phone, website, status). Budget bucket `google_nearby`,
+  `GOOGLE_NEARBY_DAILY_BUDGET` (default 20), separate from the text-search quota verification uses.
+- New leads are stored `website_status = 'unknown'`, never `none`: a missing Google website field was
+  wrong ~1 time in 7 (see the 2026-12-17 deep check entry). The send stage's `check_website` /
+  `deep_check` promotes them to none/social_only/has_site, and only then do they reach the board call list.
+  A free own-domain guess runs at discovery, and listings with no phone, closed, chain, or already in the
+  table (by phone, or name+city: older leads carry OSM ids) are skipped.
+- `daily_scan_sample` only picks categories that have a Google type (`GOOGLE_TYPE`).
+- Each call is centred on a random jitter around the area so repeat runs cover new ground
+  (Nearby has no paging, 20 max). Probe: 2 calls found 6 genuinely new small businesses.
+- Not touched: Twilio is still unconfigured. If it is ever set, `pipeline.py` texts phone-only leads
+  automatically once verified; gate that before adding keys.

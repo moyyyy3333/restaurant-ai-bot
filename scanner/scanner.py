@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import db
 from config import is_chain as config_is_chain
 from config import (BUSINESS_CATEGORIES, CITIES, DEFAULT_CATEGORIES, DEFAULT_CITIES,
-                    GOOGLE_PLACES_API_KEY, GOOGLE_PLACES_DAILY_BUDGET,
+                    GOOGLE_NEARBY_DAILY_BUDGET, GOOGLE_PLACES_API_KEY, GOOGLE_PLACES_DAILY_BUDGET,
                     LOCATIONIQ_API_KEY, LOCATIONIQ_DAILY_BUDGET,
                     category_for_types, get_city)
 
@@ -508,95 +508,109 @@ def check_website(name: str, address: str, phone: str = "", city: str = "") -> t
     return ("unknown" if r["verdict"] == "unchecked" else r["verdict"], r["url"])
 
 
+# Our category -> Google place type. Categories without one are not scanned.
+GOOGLE_TYPE = {
+    "restaurant": "restaurant", "cafe": "cafe", "bakery": "bakery", "barber": "barber_shop",
+    "salon": "beauty_salon", "auto": "car_repair", "gym": "gym", "florist": "florist",
+    "dentist": "dentist", "lawyer": "lawyer", "plumber": "plumber", "electrician": "electrician",
+    "roofer": "roofing_contractor", "locksmith": "locksmith", "jewelry": "jewelry_store",
+    "veterinary": "veterinary_care", "optician": "optician", "dry_cleaning": "laundry",
+    "accountant": "accountant", "estate_agent": "real_estate_agency",
+}
+_NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
+_NEARBY_FIELDS = ("places.id,places.displayName,places.formattedAddress,places.websiteUri,"
+                  "places.nationalPhoneNumber,places.rating,places.businessStatus")
+
+
+def _places_nearby(lat: float, lon: float, gtype: str, radius: int = 2000) -> list:
+    """Up to 20 Google listings of one type near a point, with phone and website."""
+    if not GOOGLE_PLACES_API_KEY:
+        print("  ! GOOGLE_PLACES_API_KEY not set - cannot scan")
+        return []
+    if not db.consume_daily_budget("google_nearby", GOOGLE_NEARBY_DAILY_BUDGET):
+        print("    ! Google discovery budget exhausted for today")
+        return []
+    body = json.dumps({
+        "includedTypes": [gtype], "maxResultCount": 20, "rankPreference": "DISTANCE",
+        "locationRestriction": {"circle": {"center": {"latitude": lat, "longitude": lon},
+                                          "radius": float(radius)}},
+    }).encode()
+    req = urllib.request.Request(_NEARBY_URL, data=body, headers={
+        "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_PLACES_API_KEY,
+        "X-Goog-FieldMask": _NEARBY_FIELDS})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r).get("places") or []
+    except urllib.error.HTTPError as e:
+        print(f"    ! Google Places {e.code}: {e.read().decode()[:200]}")
+    except Exception as e:
+        print(f"    ! Google Places request failed: {e}")
+    return []
+
+
+def _already_known(name: str, city: str, phone: str) -> bool:
+    """Same business already in the table under another id (older leads came from OSM)."""
+    d = _digits(phone)
+    with db.conn() as c:
+        if d and any(_digits(ph) == d for (ph,) in c.execute(
+                "SELECT phone FROM leads WHERE phone LIKE ?", ("%" + d[-4:],)).fetchall()):
+            return True
+        return c.execute("SELECT 1 FROM leads WHERE lower(name) = lower(?) AND city = ? LIMIT 1",
+                         (name, city)).fetchone() is not None
+
+
 def scan_area(area_name: str, city: str = "houston", category: str = "restaurant",
               max_results: int = 20) -> int:
-    """Scan one area of one city for one category. Returns count of new leads."""
-    if not LOCATIONIQ_API_KEY:
-        print("  ! LOCATIONIQ_API_KEY not set — cannot scan")
-        return 0
+    """Find businesses of one category near one area that Google lists without a
+    real website. Returns the count of new leads.
 
-    meta = BUSINESS_CATEGORIES.get(category, BUSINESS_CATEGORIES["restaurant"])
+    New leads are stored as website_status 'unknown': a missing Google website
+    field is not proof (about 1 in 7 had their own site anyway), so the daily
+    verification (check_website / deep_check) must clear them before they reach
+    the call list or any outreach.
+    """
+    gtype = GOOGLE_TYPE.get(category)
     coords = get_city(city)["areas"].get(area_name)
-    if not coords:
-        print(f"    {area_name} / {category}: no known coordinates for this area")
+    if not gtype or not coords:
+        print(f"    {area_name} / {category}: nothing to scan")
         return 0
-    lat, lon = coords
-
-    # /nearby finds real POIs by tag, but never returns extratags (website/phone).
-    places = _get(NEARBY_URL, {
-        "key": LOCATIONIQ_API_KEY, "lat": lat, "lon": lon,
-        "tag": meta["types"][0], "radius": 3000, "format": "json",
-        "addressdetails": 1, "limit": min(max_results, 50),
-    })
-    print(f"    {area_name} / {category}: {len(places)} results", end="")
-
-    # Batch-fetch extratags (website/phone) for everything /nearby found, one call.
-    osm_ids = [f"{OSM_TYPE_PREFIX.get(p.get('osm_type'), 'N')}{p.get('osm_id')}"
-               for p in places if p.get("osm_id")]
-    extratags_by_id = {}
-    if osm_ids:
-        time.sleep(0.6)
-        details = _get(LOOKUP_URL, {
-            "key": LOCATIONIQ_API_KEY, "osm_ids": ",".join(osm_ids),
-            "format": "json", "extratags": 1,
-        })
-        for d in details:
-            extratags_by_id[d.get("osm_id")] = d.get("extratags") or {}
+    import random
+    # One call returns at most 20 places, so jitter the centre: repeat runs cover new ground.
+    lat = coords[0] + random.uniform(-0.012, 0.012)
+    lon = coords[1] + random.uniform(-0.012, 0.012)
+    places = _places_nearby(lat, lon, gtype)[:max(1, min(max_results, 20))]
+    print(f"    {area_name} / {category}: {len(places)} listings", end="")
 
     new = 0
     for p in places:
-        extratags = extratags_by_id.get(p.get("osm_id"), {})
-        website = next((extratags[t] for t in WEBSITE_TAGS if extratags.get(t)), "")
-        status = classify_website(website)
-
-        name = (p.get("name") or "").strip()
-        if not name:
-            continue
+        name = ((p.get("displayName") or {}).get("text") or "").strip()
+        phone = (p.get("nationalPhoneNumber") or "").strip()
+        website = (p.get("websiteUri") or "").strip()
+        if not name or not _digits(phone) or p.get("businessStatus") not in (None, "OPERATIONAL"):
+            continue  # no phone = nobody to call; closed = nobody to pitch
         if config_is_chain(name):
             continue
-
-        phone = next((extratags[t] for t in PHONE_TAGS if extratags.get(t)), "")
-        osm_id = f"{p.get('osm_type', 'osm')}/{p.get('osm_id') or p.get('place_id')}"
-        types = [p.get("type"), p.get("class")]
-
-        # OSM rarely has phone/website for small shops — backfill from Google.
-        info = google_enrich(name, p.get("display_name", ""))
-        if info:
-            phone = phone or info.get("phone", "")
-            website = website or info.get("website", "")
-            status = info.get("website_status") or status
-            rating = info.get("rating")
-        else:
-            rating = None
-
-        if status == "has_site":
-            continue  # already has a real site — not our customer
-
+        if website and classify_website(website) == "has_site":
+            continue  # Google already shows their real site
+        if _already_known(name, city, phone):
+            continue
+        # Free guess at their own domain before we spend a lead on them.
+        found = check_domains({"name": name, "city": city, "phone": phone})
+        if found.get("verdict") == "has_site":
+            continue
+        address = p.get("formattedAddress", "")
         bid = db.upsert_business(
-            google_place_id=osm_id,
-            name=name,
-            phone=phone,
-            email="",  # never returned by place search; collected manually or enriched later
-            address=p.get("display_name", ""),
-            city=city,
-            area=area_name,
-            category=category_for_types(types) or category,
-            rating=rating,
-            review_count=None,
-            website=website,
-            website_status=status,
-        )
+            google_place_id=f"google/{p.get('id')}", name=name, phone=phone, email="",
+            address=address, city=city, area=area_name, category=category,
+            rating=p.get("rating"), review_count=None, website=website,
+            website_status="unknown")
         if bid is None:
-            continue  # already in the DB
-
-        db.create_lead(
-            bid, name=name, phone=phone, email="",
-            address=p.get("display_name", ""), city=city, area=area_name,
-            category=category_for_types(types) or category,
-            rating=rating, website_status=status)
+            continue
+        db.create_lead(bid, name=name, phone=phone, email="", address=address, city=city,
+                       area=area_name, category=category, rating=p.get("rating"),
+                       website_status="unknown")
         new += 1
-
-    print(f" → {new} new")
+    print(f" -> {new} new")
     return new
 
 
@@ -632,8 +646,9 @@ def daily_scan_sample(
     cities = cities or DEFAULT_CITIES
     categories = categories or DEFAULT_CATEGORIES
 
+    # Only categories Google can search; the rest would burn a slot and find nothing.
     combos = [(city, area, cat) for city in cities if city in CITIES
-              for area in CITIES[city]["areas"] for cat in categories]
+              for area in CITIES[city]["areas"] for cat in categories if cat in GOOGLE_TYPE]
     random.shuffle(combos)
 
     total = 0
