@@ -314,6 +314,9 @@ def restyle(page: str) -> str:
     """
     if not page or 'id="claim"' not in page or "</head>" not in page:
         return page
+    # A full-site preview (epic.py) carries its own photos and sections.
+    if re.search(r"<body[^>]*\sdata-epic=", page):
+        return page
     out = page
 
     # 1. stylesheet layer (replace our own block if a previous finish is there)
