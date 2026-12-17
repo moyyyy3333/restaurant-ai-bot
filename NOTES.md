@@ -233,3 +233,21 @@ Phone is the reachable channel: 300+ leads now have numbers.
 - Fixed: `restyle()` read the category from the CSS it had just injected
   (first `data-category=` match), so every emblem got the food icon. It now
   reads the `<body>` tag. Re-run `restyle_demos.py --write` after any change.
+
+## 2026-12-17 — claude (why nothing sells: reach, not software)
+
+- **Lead finder is dead:** LocationIQ answers `401 Key not active`, so the
+  daily scan has added 0 leads since 2026-09-13. Not fixed on purpose: more
+  leads do not help while the 548 we have cannot be reached.
+- **Only 15 businesses have ever been pitched.** 563 demos are built and
+  uncontacted; 329 of those have a phone, 0 have an email.
+- **Email cannot be the channel.** Checked OpenStreetMap for Miami: 1,730
+  named businesses with no website, 6 list an email, 226 list a phone.
+- **SMS is not configured** (no Twilio secrets), and cold marketing texts need
+  opt-in under carrier rules and Texas/Florida law. Not turned on.
+- **Send queue bug fixed:** `leads_needing_email` kept returning dead leads,
+  which filled the daily limit forever. They are excluded now.
+- **Board has a call list** (`/board`): uncontacted phone leads, most-viewed
+  demos first, with Text (opens the operator's own Messages app with the pitch
+  and demo link filled in), Call, Demo, Done. Text/Done set status `proposed`
+  and `emailed=1` so the daily job never pitches the same lead again.

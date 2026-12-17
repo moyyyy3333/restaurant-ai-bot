@@ -365,7 +365,10 @@ def leads_needing_site(limit: int = 25):
 def leads_needing_email(limit: int = 25):
     with conn() as c:
         return c.execute(
+            # Dead leads never leave on their own; left in, they fill the daily
+            # LIMIT every run and nobody behind them is ever reached.
             "SELECT * FROM leads WHERE emailed = 0 AND demo_token IS NOT NULL "
+            "AND status != 'dead' "
             "AND ((email IS NOT NULL AND email != '') "
             "OR (phone IS NOT NULL AND phone != '')) "
             # Email-reachable leads first: a phone-only lead cannot be
