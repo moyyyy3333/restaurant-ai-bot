@@ -286,3 +286,24 @@ Phone is the reachable channel: 300+ leads now have numbers.
 - The board call list now shows only `none` / `social_only` leads.
 - Not covered: Yelp (403 to automated clients, API needs a paid key) and web
   search engines (DuckDuckGo, Bing, Brave, Yahoo all block or return junk).
+
+## 2026-12-17 — claude (full-site previews for cleared leads)
+
+- Founder asked for "epic" demos for the 12 leads the website check cleared
+  that have a phone. New `epic.py`: `epic(page)` upgrades a saved page in
+  place, idempotent, facts read from the page itself.
+- Adds: cuisine-matched hero + five-photo mosaic (stock, labelled sample),
+  full-height dark hero, menu ticker, grouped sample menu (only where the page
+  already showed a labelled sample; real menus untouched), statement band,
+  rating block that links to Google (no review text is written), directions
+  button, footer, scroll reveal (CSS only, reduced-motion guarded).
+- Cuisines without a generator profile (soul food, Honduran, Salvadoran, Thai)
+  get a fitting label/tagline here, which fixes the generic "Seasonal plates"
+  menu Roland's Soul Food and Rustica Hondureña had.
+- `scripts/epic_demos.py` (dry run default, `--write`, `--ids`): default set is
+  cleared leads with a phone. Applied to 12 on 2026-12-17. Before-state:
+  ~/Projects/restaurant-ai-bot-demo-backup-2026-12-17/before-full-site-12.json
+- `polish.restyle()` now leaves pages marked `data-epic` alone, so a restyle
+  pass cannot put the generic photos back.
+- Not done: the pipeline does not upgrade newly cleared leads by itself; run
+  the script after `deep_verify.py --apply`.
