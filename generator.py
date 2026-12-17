@@ -16,8 +16,8 @@ import re
 import secrets
 from datetime import datetime
 
-from config import (BUSINESS_CATEGORIES, CARE_MONTHLY_USD, CARE_YEARLY_USD,
-                    PRICE_USD, theme_for)
+from config import (BUILD_PRICE_USD, BUSINESS_CATEGORIES, CARE_MONTHLY_USD,
+                    CARE_YEARLY_USD, theme_for)
 from profiles import (FOOD_CATEGORIES, PROFILES, TRADE_CATEGORIES, infer_cuisine,
                       looks_generic, profile_for)
 from writer import write_copy
@@ -217,7 +217,7 @@ SAMPLE = {
 
 
 def _monogram(name: str) -> str:
-    words = [w for w in re.findall(r"[A-Za-z0-9]+", name or "")
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", re.sub(r"['’]", "", name or ""))
              if w.lower() not in {"the", "a", "an", "and", "of", "la", "el", "los", "las"}]
     if len(words) >= 2:
         return (words[0][0] + words[1][0]).upper()
@@ -520,7 +520,7 @@ a{{color:inherit}}
   padding:10px 16px;border-radius:var(--rb)}}
 .wrap{{width:min(1120px,calc(100% - clamp(32px,6vw,64px)));margin-inline:auto}}
 .wm{{position:fixed;top:14px;right:14px;background:var(--ink);color:var(--accent);
-  padding:6px 14px;border-radius:99px;font-size:11px;letter-spacing:.22em;z-index:99}}
+  padding:6px 14px;border-radius:99px;font-size:.6875rem;letter-spacing:.22em;z-index:99}}
 .claimbar{{background:var(--ink);color:var(--surface);text-align:center;
   padding:11px 18px;font-size:var(--step--1)}}
 .claimbar a{{color:var(--accent)}}
@@ -552,7 +552,7 @@ nav a:hover{{color:var(--ink)}}
 .hero .actions{{display:flex;flex-wrap:wrap;gap:12px;margin-top:2rem}}
 .hero .hairline{{width:min(72px,20vw);height:1px;background:var(--accent);border:0;margin:1.2rem 0}}
 .facts{{display:grid;gap:1.15rem}}
-.facts dt{{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}}
+.facts dt{{font-size:.6875rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}}
 .facts dd{{font-weight:600;margin-top:.2rem}}
 .stars{{color:var(--accent);letter-spacing:2px}}
 .mono{{width:88px;height:88px;border:1px solid var(--accent);border-radius:50%;
@@ -627,9 +627,9 @@ section{{padding-block:clamp(3.2rem,7.5vw,6rem)}}
 .sec-h{{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
   gap:1rem;margin-bottom:2.4rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}}
 h2{{font-size:var(--step-2)}}
-.kicker{{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);
+.kicker{{font-size:.6875rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);
   font-weight:650;margin-bottom:.45rem}}
-.sub{{color:var(--muted);font-size:12.5px;letter-spacing:.01em;max-width:36ch}}
+.sub{{color:var(--muted);font-size:.78rem;letter-spacing:.01em;max-width:36ch}}
 .menu-source{{max-width:52ch}}
 .menu-source a{{color:var(--accent);text-underline-offset:3px}}
 .menu{{list-style:none;display:grid;gap:1.7rem}}
@@ -660,7 +660,7 @@ h2{{font-size:var(--step-2)}}
     radial-gradient(70% 60% at 80% 0%, #d4a078, transparent 50%),
     linear-gradient(160deg, #3a2418, #8a5a38)}}
 .hero-visual svg{{position:relative;width:100%;height:min(52vw,320px);display:block}}
-.hero-visual figcaption{{position:absolute;left:14px;bottom:12px;font-size:10px;
+.hero-visual figcaption{{position:absolute;left:14px;bottom:12px;font-size:.625rem;
   letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
 .family-supper .hero-visual,.family-luxe .hero-visual,.family-gallery .hero-visual,
 .family-floor .hero-visual,.family-practice .hero-visual,.family-chair .hero-visual,
@@ -724,9 +724,9 @@ tr:last-child th,tr:last-child td{{border-bottom:0}}
 #claim .claim-actions .btn{{background:var(--accent);color:var(--ink)}}
 #claim .claim-actions .btn.ghost{{background:transparent;color:var(--surface);
   border-color:color-mix(in srgb,var(--surface) 35%,transparent)}}
-.note{{font-size:12.5px;color:var(--muted);padding-block:2.2rem 0;max-width:70ch}}
+.note{{font-size:.78rem;color:var(--muted);padding-block:2.2rem 0;max-width:70ch}}
 footer{{border-top:1px solid var(--line);padding-block:1.7rem;margin-top:1.2rem;
-  font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;
+  font-size:.78rem;color:var(--muted);display:flex;flex-wrap:wrap;
   justify-content:space-between;gap:.6rem}}
 .callbar{{position:fixed;left:0;right:0;bottom:0;z-index:80;display:none;
   background:var(--accent);color:var(--ink);text-align:center;
@@ -741,6 +741,37 @@ footer{{border-top:1px solid var(--line);padding-block:1.7rem;margin-top:1.2rem;
   .board-row{{grid-template-columns:1fr;gap:.2rem}}
   .board-row p{{text-align:left}}
   .board-row .rule{{display:none}}
+}}
+/* —— polish: emblem, hero texture, reading rhythm, scroll reveal —— */
+p{{text-wrap:pretty}}
+.emblem{{position:relative;display:grid;justify-items:center;gap:.55rem;text-align:center;
+  padding:clamp(1.6rem,3vw,2.4rem) 1.4rem;border-radius:var(--rc);
+  border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb,var(--accent) 16%,transparent), transparent 70%),
+    color-mix(in srgb,currentColor 4%,transparent)}}
+.emblem .mono{{width:clamp(110px,14vw,150px);height:clamp(110px,14vw,150px);font-size:clamp(2.2rem,1.6rem + 2vw,3.2rem);
+  border-width:2px;box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 10%,transparent),
+  0 0 0 9px color-mix(in srgb,var(--accent) 30%,transparent)}}
+.emblem-l{{font-size:.75rem;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:650;margin-top:.6rem}}
+.emblem-c{{font-family:var(--display);font-size:var(--step-1);opacity:.85}}
+.hero::after{{content:"";position:absolute;inset:auto -10% -40% auto;width:min(620px,70vw);aspect-ratio:1;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side, color-mix(in srgb,var(--accent) 14%,transparent), transparent);
+  z-index:0}}
+.hero .wrap{{position:relative;z-index:1}}
+.family-trade .hero{{background:
+    linear-gradient(color-mix(in srgb,var(--on-hero) 5%,transparent) 1px, transparent 1px) 0 0/40px 40px,
+    linear-gradient(90deg, color-mix(in srgb,var(--on-hero) 5%,transparent) 1px, transparent 1px) 0 0/40px 40px,
+    var(--hero)}}
+.panel{{box-shadow:0 1px 0 var(--line),0 18px 40px -28px color-mix(in srgb,var(--ink) 40%,transparent)}}
+.btn{{transition:filter .15s ease,translate .15s ease}}
+.btn:hover{{translate:0 -1px}}
+@media (prefers-reduced-motion:no-preference){{
+  @supports ((animation-timeline: view()) and (animation-range: entry)){{
+    @keyframes rise{{from{{opacity:0;translate:0 24px}}}}
+    main section .wrap > *{{animation:rise auto linear backwards;animation-timeline:view();animation-range:entry 0% entry 60%}}
+  }}
 }}
 @media print{{
   nav,.callbar,.wm,.claimbar,#claim,.map{{display:none!important}}
@@ -826,6 +857,8 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     family = profile.get("family") or theme["family"]
     label = profile.get("label") or meta["label"]
     atmosphere = profile.get("atmosphere") or theme["atmosphere"]
+    if atmosphere.strip(" .").lower() == str(hero).strip(" .").lower():
+        atmosphere = ""
     offer_kicker = profile.get("offer_kicker") or theme["offer_kicker"]
 
     mark = ""
@@ -865,7 +898,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
         menu_attr = f'data-menu-source="{_esc(sourced.get("source") or "menu_page")}"'
     else:
         menu_note = (f'<p class="sub" style="margin-top:1.2rem">'
-                     f'Sample prices — your real {sec0.lower()} replaces these.</p>')
+                     f'Sample prices — we swap in your real {sec0.lower()} when you claim it.</p>')
         menu_attr = 'data-menu-source="sample"'
 
     ld = {
@@ -917,7 +950,9 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     # Honest omission: no fake photo frames or "sample image" chrome.
     aside = (
         f'<aside class="hero-aside">'
-        f'<div class="mono" aria-hidden="true">{_esc(_monogram(name))}</div>'
+        f'<div class="emblem" aria-hidden="true"><div class="mono">{_esc(_monogram(name))}</div>'
+        f'<span class="emblem-l">{_esc(label)}</span>'
+        f'{f"<span class=emblem-c>{city_s}</span>" if city_s else ""}</div>'
         f'{facts_html}</aside>'
     )
     if family in {"cafe", "bakery", "atelier", "clinic", "counter"}:
@@ -953,7 +988,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     <h1>{name_s}</h1>
     <hr class="hairline">
     <p class="lede">{_esc(hero)}</p>
-    <p class="atmosphere">{_esc(atmosphere)}</p>
+    {f'<p class="atmosphere">{_esc(atmosphere)}</p>' if atmosphere else ''}
     <div class="actions">{primary}{ghost}</div>
   </div>
   {aside}
@@ -979,7 +1014,7 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
     </div>''' if hours else ''}
     <div>
       <h3 style="font-size:var(--step-1);margin-bottom:.9rem">Where</h3>
-      <p>{addr_s or 'Your address here'}</p>
+      <p>{addr_s or (f'Serving {city_s} and nearby' if city_s else 'Address added when you claim')}</p>
       {f'<p style="margin-top:1rem"><a class="btn ghost" href="tel:{tel}">{phone_s}</a></p>' if tel else ''}
     </div>
   </div>
@@ -990,12 +1025,12 @@ def generate_site(name, address="", phone="", category="restaurant", rating=None
   <p class="kicker">Make it real</p>
   <hr class="hairline">
   <h2>Want this live on your domain?</h2>
-  <p><strong>${PRICE_USD}</strong> one-time — we finish your menu, hours, and photos.</p>
+  <p><strong>${BUILD_PRICE_USD}</strong> one-time — we finish your menu, hours, and photos.</p>
   <p><strong>Care ${CARE_MONTHLY_USD}/mo</strong> (or <strong>${CARE_YEARLY_USD}/yr</strong>) —
      hosting, SSL, monitoring, and small menu/hours tweaks so it stays live.</p>
-  <p class="price">${PRICE_USD} builds it. Care keeps it live.</p>
+  <p class="price">${BUILD_PRICE_USD} builds it. Care keeps it live.</p>
   <div class="claim-actions">
-    <a class="btn" href="/claim/start?care=none">Claim this site — ${PRICE_USD}</a>
+    <a class="btn" href="/claim/start?care=none">Claim this site — ${BUILD_PRICE_USD}</a>
     <a class="btn ghost" href="/claim/start?care=monthly">Care ${CARE_MONTHLY_USD}/mo</a>
     <a class="btn ghost" href="/claim/start?care=yearly">Care ${CARE_YEARLY_USD}/yr</a>
   </div>
