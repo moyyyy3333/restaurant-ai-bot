@@ -7,6 +7,7 @@ touching the business's own content (real menus, hours, copy).
 
 import html
 import re
+import zlib
 
 from config import BUILD_PRICE_USD, CARE_MONTHLY_USD, CARE_YEARLY_USD
 
@@ -64,6 +65,53 @@ def callband_html(tel: str, phone_s: str) -> str:
             f'<div><p class="kicker">Talk to a person</p>'
             f'<h2>Questions? Call us.</h2></div>'
             f'<a class="btn" href="tel:{tel}">{phone_s}</a>'
+            f'</div></section>')
+
+
+# Sample photography, so a preview looks like the finished site instead of a
+# wireframe. Free-licence stock (Unsplash), labelled as sample on the page and
+# never presented as the business's own. Kinds without a set get no photos.
+_PHOTO_URL = "https://images.unsplash.com/photo-{}?w={}&q=70&auto=format&fit=crop"
+_PHOTOS = {
+    "food": ["1517248135467-4c7edcad34c4", "1414235077428-338989a2e8c0",
+             "1504674900247-0877df9cc836", "1555396273-367ea4eb4db5"],
+    "cup": ["1554118811-1e0d58224f24", "1495474472287-4d71bcdd2085",
+            "1555507036-ab1f4038808a", "1509042239860-f550ce710b93",
+            "1501339847302-ac426a4a7cbb"],
+    "trade": ["1607472586893-edb57bdc0e39", "1585704032915-c3400ca199e7",
+              "1621905251189-08b45d6a269e", "1504328345606-18bbc8c9d7d1"],
+}
+
+
+def _photos(name: str, category: str) -> list:
+    """One hero photo then three gallery photos, rotated per business so
+    neighbouring demos do not open on the same picture."""
+    ids = _PHOTOS.get(_ICON_FOR.get(category, "shop"))
+    if not ids:
+        return []
+    start = zlib.crc32((name or "").encode()) % len(ids)
+    return [ids[(start + i) % len(ids)] for i in range(4)]
+
+
+def hero_photo_html(name: str, category: str) -> str:
+    ids = _photos(name, category)
+    if not ids:
+        return ""
+    # The page's largest image: high priority, never lazy.
+    return (f'<div class="hero-photo" aria-hidden="true"><img src="{_PHOTO_URL.format(ids[0], 1600)}" '
+            f'alt="" fetchpriority="high" width="1600" height="1067"></div>')
+
+
+def gallery_html(name: str, category: str) -> str:
+    ids = _photos(name, category)
+    if not ids:
+        return ""
+    shots = "".join(
+        f'<img src="{_PHOTO_URL.format(i, 900)}" alt="Sample photo" loading="lazy" '
+        f'width="900" height="600">' for i in ids[1:])
+    return (f'<section class="gallery" aria-label="Photos"><div class="wrap">'
+            f'<div class="shots">{shots}</div>'
+            f'<p class="gallery-note">Sample photos — we swap in your own when you claim it.</p>'
             f'</div></section>')
 
 
@@ -223,6 +271,21 @@ BOLD .btn{font-weight:700}
 .panel,.map{box-shadow:var(--lift,0 18px 40px -28px color-mix(in srgb,var(--ink) 40%,transparent))}
 .callband .btn{box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 22%,transparent)}
 """
+POLISH_CSS += """
+/* photos: hero image under a tint of the page's own hero colour, then a strip */
+.hero-photo{position:absolute;inset:0;z-index:0}
+.hero-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,
+  color-mix(in srgb,var(--hero,var(--paper)) 96%,transparent) 25%,
+  color-mix(in srgb,var(--hero,var(--paper)) 62%,transparent))}
+.gallery{padding-block:0 clamp(2.5rem,6vw,5rem)}
+.shots{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:clamp(8px,1.2vw,16px)}
+.shots img{width:100%;height:clamp(170px,25vw,330px);object-fit:cover;display:block;border-radius:var(--rc,14px)}
+.gallery-note{margin-top:.8rem;font-size:var(--step--1,.85rem);opacity:.7}
+@media(max-width:720px){.shots{grid-template-columns:1fr 1fr}.shots img:first-child{grid-column:1/-1}
+  .hero-photo::after{background:color-mix(in srgb,var(--hero,var(--paper)) 88%,transparent)}}
+@media print{.hero-photo,.gallery{display:none}}
+"""
 POLISH_CSS += (_SYSTEMS_CSS.replace("WARM", _sel(_WARM)).replace("CRISP", _sel(_CRISP))
                .replace("BOLD", _sel(_BOLD)))
 
@@ -238,8 +301,8 @@ def _text(fragment: str) -> str:
 def restyle(page: str) -> str:
     """Apply the current finish to an already-saved demo page. Idempotent.
 
-    Only the chrome changes: stylesheet layer, emblem, call band, claim
-    section, and placeholder wording. Menu items, hours, taglines and the
+    Only the chrome changes: stylesheet layer, emblem, sample photos, call
+    band, claim section, and placeholder wording. Menu items, hours, taglines and the
     business's own details are left exactly as stored.
     """
     if not page or 'id="claim"' not in page or "</head>" not in page:
@@ -287,7 +350,16 @@ def restyle(page: str) -> str:
         band = callband_html(m.group(1), m.group(2).strip())
         out = out.replace('<section id="visit">', band + "\n\n" + '<section id="visit">', 1)
 
-    # 6. claim section: one price, the one Stripe bills
+    # 6. sample photos: behind the hero, and a strip after the menu
+    out = re.sub(r'<div class="hero-photo".*?</div>', "", out, count=1, flags=re.S)
+    out = re.sub(r'<section class="gallery".*?</section>\s*', "", out, flags=re.S)
+    out = out.replace('<header class="hero">', '<header class="hero">' + hero_photo_html(name, category), 1)
+    gallery = gallery_html(name, category)
+    if gallery:
+        before = '<section class="callband">' if '<section class="callband">' in out else '<section id="visit">'
+        out = out.replace(before, gallery + "\n\n" + before, 1)
+
+    # 7. claim section: one price, the one Stripe bills
     out = re.sub(r'<section id="claim">.*?</section>', lambda _: claim_html(name_s),
                  out, count=1, flags=re.S)
     return out
