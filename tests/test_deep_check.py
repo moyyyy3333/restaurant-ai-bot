@@ -61,5 +61,14 @@ class DeepCheckTest(unittest.TestCase):
             self.assertEqual(S.check_website("x", "y")[0], "unknown")
 
 
+class LongNameTest(unittest.TestCase):
+    def test_check_domains_survives_name_too_long_for_dns(self):
+        # 2026-12-18 live run: a long business name raised UnicodeError
+        # ("label empty or too long") and killed the whole daily scan.
+        lead = {"name": "Anthony Shane The Wolf Real Estate Group Luxury Homes Investment Advisors Intl",
+                "city": "houston", "phone": "7135550100"}
+        self.assertIn(S.check_domains(lead)["verdict"], ("", "unknown", "has_site"))
+
+
 if __name__ == "__main__":
     unittest.main()

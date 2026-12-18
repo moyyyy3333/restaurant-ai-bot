@@ -421,7 +421,7 @@ def check_domains(lead: dict) -> dict:
     for host in domain_guesses(lead["name"], lead["city"]):
         try:
             socket.getaddrinfo(host, 443)
-        except OSError:
+        except (OSError, UnicodeError):  # UnicodeError: a long name makes a label over 63 chars
             continue
         final, html = _fetch_page(f"https://{host}")
         if final is None:
