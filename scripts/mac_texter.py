@@ -113,6 +113,10 @@ def main():
         print(f"--live given but {SWITCH} does not exist: running DRY")
     now = datetime.now(CT)
     print(f"{now:%Y-%m-%d %H:%M} CT  mode={'LIVE' if live else 'DRY'}")
+    if live:   # no history access = cannot confirm delivery = would re-text the same lead next run
+        try: chat_rows("SELECT 1")
+        except Exception as e:
+            print("cannot read Messages history (grant Full Disk Access); sending nothing:", e); return 1
     print("landlines moved to the call list:", mark_landlines() if live else "(skipped in dry run)")
     if not (FIRST_HOUR <= now.hour < LAST_HOUR) or now.weekday() == 6:
         print("outside text hours (Mon-Sat 10:00-18:00 Central): nothing sent"); return 0
