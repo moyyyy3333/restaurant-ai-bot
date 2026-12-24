@@ -257,9 +257,10 @@ class HandlerTests(unittest.TestCase):
         httpd = self._serve()
         try:
             hdr = {"User-Agent": "Mozilla/5.0 (iPhone) Safari"}
-            def get(path, ua=hdr["User-Agent"]):
+            def get(path, ua=hdr["User-Agent"], method="GET"):
                 import urllib.request
-                req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_address[1]}{path}", headers={"User-Agent": ua})
+                req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_address[1]}{path}", headers={"User-Agent": ua},
+                                             method=method, data=b"" if method == "POST" else None)
                 try:
                     r = urllib.request.urlopen(req, timeout=20); return r.status, r.read()
                 except urllib.error.HTTPError as e:
@@ -270,12 +271,23 @@ class HandlerTests(unittest.TestCase):
             with db.conn() as c:
                 self.assertIsNone(c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0])
                 self.assertEqual(c.execute("SELECT views FROM demo_sites WHERE token='clock-token'").fetchone()[0], 0)
-            # a real visitor starts the clock, once
-            self.assertEqual(get("/demo/clock-token")[0], 200)
+            # loading the page is not an open: a link fetched automatically when a text is sent looks like a browser
+            status, body = get("/demo/clock-token")
+            self.assertEqual(status, 200)
+            self.assertIn(b"/demo/clock-token/open", body)             # visitors get the open signal...
+            self.assertNotIn(b"/demo/clock-token/open", get("/demo/clock-token?o=1")[1])   # ...the owner does not
+            self.assertEqual(get("/demo/clock-token/open", "Twitterbot/1.0", "POST")[0], 204)
+            with db.conn() as c:
+                self.assertIsNone(c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0])
+                self.assertEqual(c.execute("SELECT views FROM demo_sites WHERE token='clock-token'").fetchone()[0], 0)
+            # a person touching or scrolling the page starts the clock, once
+            self.assertEqual(get("/demo/clock-token/open", method="POST")[0], 204)
             with db.conn() as c:
                 first = c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0]
+                self.assertEqual(c.execute("SELECT views FROM demo_sites WHERE token='clock-token'").fetchone()[0], 1)
             self.assertTrue(first)
-            self.assertEqual(get("/demo/clock-token")[0], 200)
+            self.assertEqual(get("/demo/clock-token/open", method="POST")[0], 204)
+            self.assertEqual(get("/demo/no-such-token/open", method="POST")[0], 204)
             with db.conn() as c:
                 self.assertEqual(c.execute("SELECT demo_first_open FROM leads WHERE id=?", (lid,)).fetchone()[0], first)
             # 49 hours later: gone for visitors and bots, still open for the owner

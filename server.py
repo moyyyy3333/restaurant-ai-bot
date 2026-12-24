@@ -20,7 +20,7 @@ import os
 import time
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import claim
 import db
@@ -55,6 +55,16 @@ _ROBOT_WORDS = ("bot", "spider", "crawl", "slurp", "preview", "headless", "curl"
 def is_robot(user_agent: str) -> bool:
     ua = (user_agent or "").lower()
     return not ua or any(w in ua for w in _ROBOT_WORDS)
+
+
+# A page load is not proof of a person: something fetches the link seconds after an RCS text is sent and
+# calls itself a browser. Only a touch, scroll, mouse move or key press counts, reported by this script.
+# ponytail: needs JavaScript; a visitor with scripts off never starts the 48h clock.
+def open_beacon(token: str) -> str:
+    return ("<script>(function(){var d=0;function go(){if(d)return;d=1;"
+            f"try{{navigator.sendBeacon('/demo/{quote(token)}/open')}}catch(e){{}}}}"
+            "['scroll','touchstart','pointerdown','mousemove','keydown'].forEach(function(e){"
+            "addEventListener(e,go,{once:true,passive:true})})})();</script>")
 
 
 def demo_expired(lead) -> bool:
@@ -340,17 +350,19 @@ class Handler(BaseHTTPRequestHandler):
             t1 = time.perf_counter()
             html_str = self.rebuild_demo(lead, token, fetch_place=False)
             gen_ms = (time.perf_counter() - t1) * 1000
-        body = claim.inject_claim_bar(html_str, lead["name"], token).encode()
+        html_str = claim.inject_claim_bar(html_str, lead["name"], token)
+        if not owner:
+            html_str = html_str.replace("</body>", open_beacon(token) + "</body>", 1) if "</body>" in html_str \
+                else html_str + open_beacon(token)
+        body = html_str.encode()
         total_ms = (time.perf_counter() - t0) * 1000
         print(
             f"  demo {token} cache={cache} db={db_ms:.0f}ms "
-            f"gen={gen_ms:.0f}ms total={total_ms:.0f}ms bytes={len(body)}"
+            f"gen={gen_ms:.0f}ms total={total_ms:.0f}ms bytes={len(body)} "
+            f"ua={self.headers.get('User-Agent', '')[:120]!r}"
         )
-        result = self.send(
+        return self.send(
             200, body, headers=self._demo_headers(cache, db_ms, gen_ms, total_ms))
-        if not owner and not is_robot(self.headers.get("User-Agent", "")):
-            self._record_demo_open(lead, token)
-        return result
 
     # --------------------------------------------------------------------- POST
     def do_POST(self):
@@ -372,6 +384,14 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"  opted out: {email}")
             return self.send(200, page("Done", "<h1>You're unsubscribed</h1>"
                                        "<p>You won't be contacted again. Sorry for the interruption.</p>"))
+
+        if u.path.startswith("/demo/") and u.path.endswith("/open"):   # sent by open_beacon()
+            token = u.path[len("/demo/"):-len("/open")]
+            if not is_robot(self.headers.get("User-Agent", "")):
+                lead, demo = db.get_lead_and_demo(token)
+                if lead and demo:
+                    self._record_demo_open(lead, token)
+            return self.send(204, b"", headers={"Cache-Control": "no-store"})
 
         if u.path == "/webhook/resend":
             return self.resend_webhook(raw)
